@@ -77,19 +77,19 @@ app.post("/api/generate", async (req, res) => {
         model: selectedVisionModel,
         messages: [{
           role: "user",
-          content: `Analyze this image for a MiniMax H3 video prompt. Token: ${image.id}. Slot: ${roleLabel}. User-assigned control: ${referencePurpose}. User relationship notes: ${usageNotes}. Prioritize visual evidence relevant to the assigned control. Describe only visible facts; do not infer hidden details. Identify the exact details this image should govern and any visible continuity anchors.`,
+          content: `Analyze this image for a MiniMax H3 video prompt. Token: ${image.id}. Slot: ${roleLabel}. User-assigned control: ${referencePurpose}. Authority level: ${image.authority || "Supporting reference"}. Applies to: ${image.appliesTo || "Not specified"}. User relationship notes: ${usageNotes}. Prioritize visual evidence relevant to the assigned control and scope. Describe only visible facts; do not infer hidden details. Identify the exact details this image should govern and any visible continuity anchors.`,
           images: [image.base64]
         }],
         options: { temperature: 0.2 },
         keep_alive: 0
       });
-      imageDescriptions.push({ id: image.id, name: image.name || image.id, category: image.category, role: image.role, referenceRole: image.referenceRole, usageNotes: image.usageNotes, sequence: image.sequence, description });
+      imageDescriptions.push({ id: image.id, name: image.name || image.id, category: image.category, role: image.role, referenceRole: image.referenceRole, usageNotes: image.usageNotes, authority: image.authority || "Supporting reference", appliesTo: image.appliesTo || "", sequence: image.sequence, description });
     }
 
     const referenceList = [
-      ...(startImageId ? [{ id: startImageId, role: "START FRAME", control: imageDescriptions.find((item) => item.id === startImageId)?.referenceRole || "Exact opening composition", relationship_notes: imageDescriptions.find((item) => item.id === startImageId)?.usageNotes || "", instruction: "Use as the exact opening visual reference." }] : []),
-      ...references.map((r) => { const detail = imageDescriptions.find((item) => item.id === r.id); return { id: r.id, role: r.category || "REFERENCE", control: detail?.referenceRole || "General visual reference", relationship_notes: detail?.usageNotes || "", instruction: "Use only for its assigned visual responsibility; do not transfer unrelated details." }; }),
-      ...(finalImageId ? [{ id: finalImageId, role: "FINAL FRAME", control: imageDescriptions.find((item) => item.id === finalImageId)?.referenceRole || "Target ending composition", relationship_notes: imageDescriptions.find((item) => item.id === finalImageId)?.usageNotes || "", instruction: "Guide the video toward this final visual composition." }] : [])
+      ...(startImageId ? [{ id: startImageId, role: "START FRAME", control: imageDescriptions.find((item) => item.id === startImageId)?.referenceRole || "Exact opening composition", authority: imageDescriptions.find((item) => item.id === startImageId)?.authority || "Primary authority", scope: imageDescriptions.find((item) => item.id === startImageId)?.appliesTo || "Opening composition", relationship_notes: imageDescriptions.find((item) => item.id === startImageId)?.usageNotes || "", instruction: "Use as the exact opening visual reference." }] : []),
+      ...references.map((r) => { const detail = imageDescriptions.find((item) => item.id === r.id); return { id: r.id, role: r.category || "REFERENCE", control: detail?.referenceRole || "General visual reference", authority: detail?.authority || "Supporting reference", scope: detail?.appliesTo || "", relationship_notes: detail?.usageNotes || "", instruction: "Use only for its assigned visual responsibility; do not transfer unrelated details." }; }),
+      ...(finalImageId ? [{ id: finalImageId, role: "FINAL FRAME", control: imageDescriptions.find((item) => item.id === finalImageId)?.referenceRole || "Target ending composition", authority: imageDescriptions.find((item) => item.id === finalImageId)?.authority || "Primary authority", scope: imageDescriptions.find((item) => item.id === finalImageId)?.appliesTo || "Ending composition", relationship_notes: imageDescriptions.find((item) => item.id === finalImageId)?.usageNotes || "", instruction: "Guide the video toward this final visual composition." }] : [])
     ];
 
     const system = `You are a professional AI video prompt writer. Transform the user's scenario, settings, and locally analyzed image descriptions into a clear, detailed, production-ready MiniMax H3 prompt.
@@ -98,7 +98,7 @@ Rules:
 - Preserve the user's story, characters, actions, and intended meaning. Do not add plot events that were not requested.
 - Use exact image reference tokens such as <Picture1>. Never invent, renumber, omit, or alter supplied tokens.
 - Treat each image description as visual evidence for its matching token. Do not confuse one reference with another.
-- Explicitly explain what each image controls using its user-assigned control role and relationship notes. Keep the responsibilities of different images separate; one image must not silently override another image's assigned domain.
+- Explicitly explain what each image controls using its assigned control role, authority level, scope, and relationship notes. A primary authority governs only its stated scope; supporting references may add detail but must not override primary references; inspiration-only references may influence mood but must not dictate exact identity, layout, or object design. Keep image responsibilities separate.
 - When environment locking is enabled, treat the assigned environment image(s) as authoritative for architecture, spatial layout, furniture placement, central aisle, entrances, and lighting direction. Do not redesign, rearrange, add, or remove structural elements unless the user explicitly requests it.
 - When character/wardrobe locking is enabled, preserve each referenced character's face, age appearance, hairstyle, clothing layers, accessories, and silhouette across every shot. Do not merge identities or transfer clothing between characters.
 - Follow the structured character relationship map. Each named character must match its assigned image token, story role, and continuity requirements; never merge identities or transfer appearance between characters.

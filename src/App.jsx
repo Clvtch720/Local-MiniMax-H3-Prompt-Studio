@@ -27,6 +27,7 @@ function makeId(index) {
 }
 
 const roleOptions = ["Identity and face", "Wardrobe and accessories", "Environment architecture and layout", "Prop design and appearance", "Lighting and color", "Composition and camera", "General visual reference"];
+const authorityOptions = ["Primary authority", "Supporting reference", "Inspiration only"];
 function inspectPromptQuality({ timeline, duration, images, characterMap, propMap }) {
   const issues = [];
   const add = (level, title, detail) => issues.push({ level, title, detail });
@@ -82,6 +83,8 @@ function fileToAsset(file, category, role = "reference", sequence = 0) {
     role,
     referenceRole: role === "reference" ? defaultReferenceRole(category) : (role === "start" ? "Exact opening composition" : "Target ending composition"),
     usageNotes: "",
+    authority: role === "start" || role === "final" ? "Primary authority" : "Supporting reference",
+    appliesTo: "",
   };
 }
 
@@ -197,7 +200,7 @@ export default function App() {
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); }
   }
   async function exportProject() {
-    const imageRecords = await Promise.all(allImages.map(async (a) => ({ name: a.name, sequence: a.sequence, id: a.id, category: a.category, role: a.role, referenceRole: a.referenceRole, usageNotes: a.usageNotes, dataUrl: await assetToDataUrl(a.file) })));
+    const imageRecords = await Promise.all(allImages.map(async (a) => ({ name: a.name, sequence: a.sequence, id: a.id, category: a.category, role: a.role, referenceRole: a.referenceRole, usageNotes: a.usageNotes, authority: a.authority, appliesTo: a.appliesTo, dataUrl: await assetToDataUrl(a.file) })));
     const blob = new Blob([JSON.stringify({ ...projectSnapshot(), images: imageRecords }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${(projectName || "minimax-prompt").replace(/[^a-z0-9-_]+/gi, "-")}.json`; a.click(); URL.revokeObjectURL(url);
   }
@@ -223,8 +226,15 @@ export default function App() {
   const qualityReport = useMemo(() => inspectPromptQuality({ timeline, duration, images: allImages, characterMap, propMap }), [timeline, duration, allImages, characterMap, propMap]);
   const referenceConflicts = useMemo(() => {
     const issues = [];
-    const env = allImages.filter(x => /environment architecture and layout/i.test(x.referenceRole || ""));
-    if (env.length > 1) issues.push({ title: "Multiple architecture authorities", detail: `${env.map(x=>x.id).join(", ")} are all assigned to control environment architecture/layout. State which one is primary, or define exactly which details each controls.` });
+    const grouped = new Map();
+    allImages.forEach(x => { const key = String(x.referenceRole || "").toLowerCase(); if (!grouped.has(key)) grouped.set(key, []); grouped.get(key).push(x); });
+    grouped.forEach((items) => {
+      const primaries = items.filter(x => x.authority === "Primary authority");
+      const scopes = primaries.map(x => String(x.appliesTo || "").trim().toLowerCase());
+      const hasUnscoped = scopes.some(scope => !scope);
+      const hasDuplicateScope = scopes.filter(Boolean).some((scope, i) => scopes.indexOf(scope) !== i);
+      if (primaries.length > 1 && (hasUnscoped || hasDuplicateScope)) issues.push({ title: `Overlapping primary references: ${items[0].referenceRole}`, detail: `${primaries.map(x=>`${x.id}${x.appliesTo ? ` (${x.appliesTo})` : " (no scope)"}`).join(", ")} may claim overlapping authority. Give each image a distinct scope or choose one primary.` });
+    });
     const notes = allImages.filter(x => String(x.usageNotes || "").trim());
     const exclusive = notes.filter(x => /only source|sole source|exclusive|ignore (all )?other|overrides? all/i.test(x.usageNotes));
     if (exclusive.length > 1) issues.push({ title: "Overlapping exclusive reference instructions", detail: `${exclusive.map(x=>x.id).join(", ")} contain exclusive/override wording. Check that they do not claim authority over the same visual domain.` });
@@ -292,7 +302,7 @@ export default function App() {
       scenario, duration, aspect, resolution, style, camera, motion, model, visionModel,
       images: await Promise.all(allImages.map(async (image) => ({
         id: image.id, name: image.name, category: image.category, role: image.slot,
-        referenceRole: image.referenceRole, usageNotes: image.usageNotes, sequence: image.sequence,
+        referenceRole: image.referenceRole, usageNotes: image.usageNotes, authority: image.authority || "Supporting reference", appliesTo: image.appliesTo || "", sequence: image.sequence,
         base64: await imageToBase64(image.file)
       }))),
       startImageId: findId(startImage),
@@ -403,13 +413,13 @@ export default function App() {
                     <label className="add-reference"><Upload size={16}/><span>Add images</span><input type="file" accept="image/*" multiple onChange={(e) => {uploadReferences(e.target.files,key); e.target.value="";}}/></label>
                     <div className="thumb-grid">
                       {references.filter((r) => r.category === key).map((r) => (
-                        <div className="thumb reference-detail" key={r.uid}><img src={r.url} alt={r.name}/><div className="thumb-meta"><b>{findId(r)} · {r.name}</b><label className="field"><span>Reference controls</span><select value={r.referenceRole} onChange={e=>updateReference(r.uid,"referenceRole",e.target.value)}>{roleOptions.map(option=><option key={option}>{option}</option>)}</select></label><label className="field"><span>Relationship / usage notes</span><textarea className="mini-textarea" value={r.usageNotes} onChange={e=>updateReference(r.uid,"usageNotes",e.target.value)} placeholder="e.g. ENV-01 is the only architecture reference; preserve its aisle and furniture layout." /></label></div><button aria-label="Remove reference" onClick={() => removeReference(r.uid)}><X size={13}/></button></div>
+                        <div className="thumb reference-detail" key={r.uid}><img src={r.url} alt={r.name}/><div className="thumb-meta"><b>{findId(r)} · {r.name}</b><label className="field"><span>Reference controls</span><select value={r.referenceRole} onChange={e=>updateReference(r.uid,"referenceRole",e.target.value)}>{roleOptions.map(option=><option key={option}>{option}</option>)}</select></label><label className="field"><span>Authority</span><select value={r.authority || "Supporting reference"} onChange={e=>updateReference(r.uid,"authority",e.target.value)}>{authorityOptions.map(option=><option key={option}>{option}</option>)}</select></label><label className="field"><span>Applies to / scope</span><input value={r.appliesTo || ""} onChange={e=>updateReference(r.uid,"appliesTo",e.target.value)} placeholder="e.g. central aisle, screen-left guests, jade box design"/></label><label className="field"><span>Relationship / usage notes</span><textarea className="mini-textarea" value={r.usageNotes} onChange={e=>updateReference(r.uid,"usageNotes",e.target.value)} placeholder="e.g. ENV-01 is the only architecture reference; preserve its aisle and furniture layout." /></label></div><button aria-label="Remove reference" onClick={() => removeReference(r.uid)}><X size={13}/></button></div>
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
-              <p className="hint"><span className="info-dot">i</span> Each image receives a stable <code>&lt;PictureN&gt;</code> token when uploaded. Removing an image does not renumber the remaining images during the current project session. Re-adding or reloading images creates a new session of image uploads.</p>
+              <p className="hint"><span className="info-dot">i</span> Each image receives a stable <code>&lt;PictureN&gt;</code> token when uploaded. Set one primary authority per visual domain where possible, and use scope to divide responsibilities. Removing an image does not renumber the remaining images during the current project session. Re-adding or reloading images creates a new session of image uploads.</p>
               <div className="continuity-panel">
                 <h3>Reference continuity locks</h3>
                 <Toggle label="Lock environment architecture and layout" detail="Treat designated environment references as authoritative for structure, furniture, aisle, and spatial arrangement." checked={lockEnvironment} onChange={setLockEnvironment}/>

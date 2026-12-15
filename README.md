@@ -1,14 +1,20 @@
-# MiniMax H3 Prompt Studio v1.1
+# MiniMax H3 Prompt Studio v1.2
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
 
-## What's new in v1.1
+## What's new in v1.2
 
-- Edit the generated prompt directly; changes are included in the current draft autosave.
-- Compare the current prompt side-by-side with an earlier generated version.
-- Copy individual Markdown prompt sections when the model uses headings.
-- Rule-based reference conflict warnings for overlapping architecture roles and exclusive/contradictory usage notes. These checks are advisory, not semantic guarantees.
+- Set each reference image's authority: **Primary authority**, **Supporting reference**, or **Inspiration only**.
+- Define the exact scope governed by each image, such as a central aisle, one character's wardrobe, a prop design, or a lighting setup.
+- Vision analysis and final prompt generation now receive authority and scope metadata for every image.
+- Prompt instructions distinguish primary sources from supporting and inspiration-only references, and tell the model not to broaden an image beyond its declared scope.
+- The rule-based inspector flags multiple primary references assigned to the same visual domain and broad, unscoped primary references. These checks are advisory.
+
+## Retained v1.1 features
+
+- Edit generated prompts, compare with earlier versions, and copy individual Markdown sections.
 - Choose which prompt sections to request from the local model; output structure and compliance can vary by model.
+- Rule-based reference conflict warnings for contradictory usage notes.
 
 ## Retained v1.0 features
 
@@ -82,5 +88,5 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v1.1"
+git commit -m "MiniMax H3 Prompt Studio v1.2"
 ```
