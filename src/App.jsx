@@ -48,7 +48,22 @@ export default function App() {
   const [negative, setNegative] = useState(true);
   const [generated, setGenerated] = useState("");
   const [copied, setCopied] = useState(false);
+  const [model, setModel] = useState("qwen2.5:7b");
+  const [localStatus, setLocalStatus] = useState({ checking: true, ok: false, models: [], error: "" });
+  const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState("");
   const uploadSequence = useRef(0);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch("/api/health").then(async (r) => {
+      const data = await r.json();
+      if (active) setLocalStatus({ checking: false, ok: !!data.ok, models: data.models || [], error: data.error || "" });
+    }).catch(() => {
+      if (active) setLocalStatus({ checking: false, ok: false, models: [], error: "Local API is not running. Start the app with npm run dev." });
+    });
+    return () => { active = false; };
+  }, []);
 
   const allImages = useMemo(() => {
     // IDs follow upload order across all uploaded image slots.
@@ -79,54 +94,35 @@ export default function App() {
     setReferences((old) => old.filter((item) => item.uid !== uid));
   }
 
-  function buildPrompt() {
-    const ids = {
-      start: findId(startImage),
-      final: findId(finalImage),
-      refs: references.map((r) => ({ ...r, id: findId(r) })),
-    };
-    const lines = [];
-    lines.push(`Create a ${duration}-second ${style.toLowerCase()} video.`);
-    lines.push("");
-    lines.push("SCENARIO:");
-    lines.push(scenario.trim() || "[Add a scenario before generating the prompt.]");
-    lines.push("");
-    lines.push("REFERENCE IMAGE INSTRUCTIONS:");
-    if (ids.start) lines.push(`- ${ids.start} is the START FRAME. Use it as the exact visual starting point. Preserve its composition, subject identity, pose, framing, lighting, and visible environment unless the scenario explicitly requires movement.`);
-    if (ids.final) lines.push(`- ${ids.final} is the FINAL FRAME target. Guide the action and camera toward this composition naturally by the end of the video.`);
-    ids.refs.forEach((r) => {
-      const label = categories.find((c) => c.key === r.category)?.label || "Reference";
-      lines.push(`- ${r.id} is a ${label.toLowerCase()} reference (${r.name}). Use it to guide the relevant visual details; do not treat it as an unrelated scene or insert its image as a separate shot.`);
-    });
-    if (!ids.start && !ids.final && !ids.refs.length) lines.push("- No reference images supplied. Create the visuals from the scenario.");
-    lines.push("");
-    lines.push("VISUAL AND VIDEO SETTINGS:");
-    lines.push(`- Aspect ratio: ${aspect}.`);
-    lines.push(`- Resolution target: ${resolution}.`);
-    lines.push(`- Visual style: ${style}.`);
-    lines.push(`- Camera direction: ${camera}.`);
-    lines.push(`- Motion: ${motion}.`);
-    lines.push("");
-    if (includeTimeline) {
-      lines.push("CHRONOLOGICAL ACTION / TIMELINE:");
-      lines.push(makeTimeline(duration, scenario));
-      lines.push("");
+  async function buildPrompt() {
+    if (!scenario.trim()) {
+      setGenerationError("Please enter a scenario first.");
+      return;
     }
-    lines.push("CONTINUITY:");
-    if (keepCharacters) lines.push("- Maintain each character's identity, facial features, hairstyle, age, body proportions, and clothing throughout.");
-    if (keepEnvironment) lines.push("- Preserve the environment's architectural style, spatial layout, furniture placement, lighting direction, and key background details.");
-    lines.push("- Keep object ownership, hand positions, movement direction, and screen-space continuity physically consistent.");
-    lines.push("- Use smooth transitions between actions. Do not introduce unexplained cuts, teleportation, duplicate people, or changing props.");
-    if (negative) {
-      lines.push("");
-      lines.push("AVOID:");
-      lines.push("- Face or clothing changes, extra limbs or fingers, duplicated characters, warped objects, flicker, jitter, sudden camera jumps, inconsistent lighting, unintended text, logos, watermarks, and abrupt scene changes.");
-    }
-    lines.push("");
-    lines.push("OUTPUT:");
-    lines.push("Generate one coherent video that follows the scenario, respects the supplied image references and their assigned roles, and maintains visual continuity from the opening to the ending.");
-    setGenerated(lines.join("\n"));
+    setGenerating(true);
+    setGenerationError("");
     setCopied(false);
+    const payload = {
+      scenario, duration, aspect, resolution, style, camera, motion, model,
+      startImageId: findId(startImage),
+      finalImageId: findId(finalImage),
+      references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
+      keepCharacters, keepEnvironment, includeTimeline, negative
+    };
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Local prompt generation failed.");
+      setGenerated(data.prompt);
+    } catch (error) {
+      setGenerationError(error.message || "Could not generate prompt locally.");
+    } finally {
+      setGenerating(false);
+    }
   }
 
   function makeTimeline(seconds, text) {
@@ -252,12 +248,12 @@ export default function App() {
               </div>
             </div>
 
-            <button className="generate" onClick={buildPrompt}><Sparkles size={18}/> Generate MiniMax H3 prompt</button>
+            <button className="generate" onClick={buildPrompt} disabled={generating}><Sparkles size={18}/> {generating ? "Generating locally…" : "Generate MiniMax H3 prompt"}</button>
           </section>
 
           <aside className="output-column">
             <div className="output-card">
-              <div className="output-head"><div><span className="eyebrow">YOUR RESULT</span><h2>Generated prompt</h2></div><span className="output-icon"><WandSparkles size={18}/></span></div>
+              <div className="output-head"><div><span className="eyebrow">YOUR LOCAL AI RESULT</span><h2>Generated prompt</h2></div><span className="output-icon"><WandSparkles size={18}/></span></div>
               {generated ? (
                 <>
                   <div className="output-content"><pre>{generated}</pre></div>
@@ -267,8 +263,18 @@ export default function App() {
                 <div className="empty-output"><div className="empty-icon"><Sparkles size={24}/></div><b>Your prompt will appear here</b><p>Enter your scenario, add any optional reference images, choose your video settings, then generate.</p></div>
               )}
             </div>
+            <div className="summary-card local-ai-card">
+              <h3><WandSparkles size={15}/> Local AI engine</h3>
+              <div className={`connection-state ${localStatus.ok ? "connected" : "disconnected"}`}>
+                <span className="status-dot"/>{localStatus.checking ? "Checking Ollama…" : localStatus.ok ? "Ollama connected" : "Ollama not connected"}
+              </div>
+              <label className="field model-field"><span>Local model name</span><input value={model} onChange={(e) => setModel(e.target.value)} placeholder="qwen2.5:7b"/></label>
+              {localStatus.ok && localStatus.models.length > 0 && <small className="model-hint">Installed: {localStatus.models.join(", ")}</small>}
+              {!localStatus.ok && <small className="model-hint">{localStatus.error || "Install Ollama and download a model to enable local AI."}</small>}
+            </div>
+            {generationError && <div className="error-box">{generationError}</div>}
             <div className="summary-card"><h3><Clock3 size={15}/> Project summary</h3><Summary label="Duration" value={`${duration} seconds`}/><Summary label="Format" value={`${aspect} · ${resolution}`}/><Summary label="Start image" value={startImage ? "Added" : "Not added"}/><Summary label="Final image" value={finalImage ? "Added" : "Not added"}/><Summary label="Reference images" value={`${references.length} uploaded`}/><Summary label="Prompt engine" value="Local template (starter)"/></div>
-            <div className="notice"><b>Starter version</b><p>This initial project builds prompts locally using a template. It does not call a language model or generate video. An LLM API can be connected in the next phase to interpret scenarios and produce smarter action timelines.</p></div>
+            <div className="notice"><b>Local-first generation</b><p>Prompt writing runs through a model installed on your own computer using Ollama. No cloud LLM API key or per-prompt service fee is required. Speed and practical usage depend on your hardware and model size.</p></div>
           </aside>
         </div>
       </main>

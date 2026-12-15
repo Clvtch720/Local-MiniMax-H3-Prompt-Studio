@@ -1,55 +1,50 @@
-# MiniMax H3 Prompt Studio — Starter v0.1
+# MiniMax H3 Prompt Studio — Local AI v0.3
 
-A React + Vite starter for a video-prompt writing interface.
+Local-first React + Vite prompt writer connected to Ollama through a small local Express API.
 
-## Requirements
-- Node.js 20+ recommended
-- npm
+## Included
+- Local LLM prompt generation using Ollama; no cloud LLM API key or per-prompt cloud fee.
+- Scenario, duration, aspect ratio, resolution, style, camera, and motion settings.
+- Optional start/final image and categorized reference images.
+- Sequential `<Picture1>`, `<Picture2>`, ... reference tokens.
+- Continuity options, chronological timeline instructions, and negative instructions.
 
-## Run locally
+## Windows setup
+1. Install Node.js 20+.
+2. Install Ollama for Windows: https://ollama.com/download
+3. In PowerShell or CMD, download a local model:
+
+```bash
+ollama pull qwen2.5:7b
+```
+
+4. Open a terminal in this project folder and run:
+
 ```bash
 npm install
 npm run dev
 ```
-Open the local URL printed by Vite (usually http://localhost:5173).
 
-## Build
-```bash
-npm run build
-npm run preview
-```
+5. Open http://localhost:5173. The Local AI Engine panel should show whether Ollama is connected. The default model is `qwen2.5:7b`; enter another installed Ollama model name if preferred.
 
-## Included
-- Scenario text input
-- Duration, aspect ratio, resolution, and visual style settings
-- Optional start image and final image
-- Categorized reference uploads (characters, environments, props, other)
-- Automatically assigned sequential `<Picture1>`, `<Picture2>`, ... IDs
-- Camera and motion direction settings
-- Character/environment consistency toggles
-- Optional timeline and negative instructions
-- Local prompt generation and copy button
+## Local/unlimited clarification
+Prompt writing runs on your own computer. There is no app-imposed per-prompt cloud quota or cloud API charge. Practical usage is still limited by available RAM/VRAM, compute speed, storage, electricity, and model license/terms.
 
-## Important implementation notes
-- This is a front-end starter. It does not call MiniMax or an LLM API and does not generate video.
-- The generated timeline is a simple template, not semantic scene understanding. Connect an LLM backend for intelligent action breakdown and prompt refinement.
-- Image IDs are recalculated in this starter using the order: Start image, reference images in their upload order, Final image. If you need strict chronological upload order across every slot, store a single global upload sequence and derive the role from each item.
-- The `<Picture1>` token format follows the format requested for this project. Verify the exact syntax and image-role behavior against the specific MiniMax H3 interface/API version you intend to target before production.
-- Browser object URLs are temporary previews. Persist files only if/when a backend or storage layer is added.
+**Important current limitation:** image files are previewed locally, but only their IDs, categories, and filenames are sent to the text model. The model does not inspect image pixels yet. The generated prompt references the pictures for the downstream video workflow.
 
-## Suggested next phase
-1. Add an LLM API endpoint (keep API keys on the server, never in browser code).
-2. Send scenario, settings, reference IDs, roles, and image descriptions to the model.
-3. Validate that every `<PictureN>` referenced by the prompt exists in the current upload set.
-4. Add prompt versions/history and editable timeline beats.
-5. Add provider-specific prompt presets once the target MiniMax H3 workflow is confirmed.
+This app writes prompts; it does not generate video or call MiniMax's video-generation service.
 
-## Git setup
-The project includes a `.gitignore` for dependencies, build output, local environment files, logs, editor files, and caches. `.env.example` documents future server-side LLM settings without containing secrets.
+## Architecture
+- React/Vite frontend: `src/`
+- Express local API: `server/index.js`
+- Ollama local inference endpoint: `http://127.0.0.1:11434`
+- Local API: `http://127.0.0.1:3001`
 
-To initialize Git:
+## Git
 ```bash
 git init
 git add .
-git commit -m "Initial MiniMax H3 Prompt Studio"
+git commit -m "Add local Ollama prompt generation"
 ```
+
+Keep API keys out of source code. This starter does not need a cloud API key.
