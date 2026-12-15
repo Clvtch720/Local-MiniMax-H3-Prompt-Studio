@@ -33,7 +33,7 @@ npm run preview
 ## Important implementation notes
 - This is a front-end starter. It does not call MiniMax or an LLM API and does not generate video.
 - The generated timeline is a simple template, not semantic scene understanding. Connect an LLM backend for intelligent action breakdown and prompt refinement.
-- Image IDs are recalculated in global upload order across start, final, and categorized reference slots. Removing an image compacts the sequence when the prompt is generated.
+- Image IDs are recalculated in this starter using the order: Start image, reference images in their upload order, Final image. If you need strict chronological upload order across every slot, store a single global upload sequence and derive the role from each item.
 - The `<Picture1>` token format follows the format requested for this project. Verify the exact syntax and image-role behavior against the specific MiniMax H3 interface/API version you intend to target before production.
 - Browser object URLs are temporary previews. Persist files only if/when a backend or storage layer is added.
 
@@ -43,3 +43,13 @@ npm run preview
 3. Validate that every `<PictureN>` referenced by the prompt exists in the current upload set.
 4. Add prompt versions/history and editable timeline beats.
 5. Add provider-specific prompt presets once the target MiniMax H3 workflow is confirmed.
+
+## Git setup
+The project includes a `.gitignore` for dependencies, build output, local environment files, logs, editor files, and caches. `.env.example` documents future server-side LLM settings without containing secrets.
+
+To initialize Git:
+```bash
+git init
+git add .
+git commit -m "Initial MiniMax H3 Prompt Studio"
+```
