@@ -47,7 +47,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
-    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], qualityReport = []
+    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], qualityReport = [], referenceConflicts = [], promptSections = {}
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -110,6 +110,7 @@ Rules:
 - Blocking must preserve character positions, entrances/exits, spacing, gaze, movement paths, and prop possession. Do not add unrequested choreography.
 - Treat dialogue as exact user-authored text. Do not invent dialogue; if the field is empty, do not add speech. Preserve any supplied speaker and timing notes.
 - Make transitions between shots coherent. Do not describe a cut and a continuous take for the same boundary.
+- Review the supplied reference conflict findings. If two images claim the same exclusive authority, explain the conflict and preserve the user-authored notes rather than guessing which image wins. Findings are advisory.
 - Review the supplied rule-based quality inspection findings. Do not silently change user-authored timing or story beats to hide a warning; preserve intent and add a concise clarification note in the prompt only when a conflict cannot be reconciled.
 - If timeline is enabled, use the user-authored shot timeline in its exact chronological order. Preserve its intended actions and time ranges; flag no new events. Ensure timing fits the requested duration.
 - Use the supplied scene summary and style opening as the prompt foundation, without contradicting the scenario.
@@ -131,9 +132,11 @@ Rules:
       prop_ownership_map: propMap,
       prop_ownership_and_continuity_rules: propContinuity,
       pre_generation_quality_inspection: qualityReport,
-      include_chronological_timeline: !!includeTimeline,
-      include_negative_instructions: !!negative,
-      output_request: "Write one coherent MiniMax H3 video prompt. Address any supplied quality-inspection warnings transparently without inventing new events or silently changing the user’s timing. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, named character-to-reference assignments, prop-to-owner assignments, per-shot scene/continuity assignments, shot-specific camera angle and framing, camera movement, screen direction/axis, character blocking and movement paths, transitions, exact optional dialogue and timing, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
+      reference_conflict_inspection: referenceConflicts,
+      requested_prompt_sections: promptSections,
+      include_chronological_timeline: !!includeTimeline && promptSections.shots !== false,
+      include_negative_instructions: !!negative && promptSections.negative !== false,
+      output_request: `Write one coherent MiniMax H3 video prompt. Include these requested sections only where relevant: ${Object.entries(promptSections).filter(([,v])=>v).map(([k])=>k).join(", ") || "core scene description only"}. Address any supplied quality-inspection warnings transparently without inventing new events or silently changing the user’s timing. Include detailed reference, character, environment, shot, camera, and audio guidance only when the corresponding requested section is enabled; preserve essential safety and continuity constraints from the supplied data. Use only supplied shot beats; do not fabricate events.`
     };
 
     const prompt = await ollamaChat({
