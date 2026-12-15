@@ -47,7 +47,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
-    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = ""
+    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = []
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -101,7 +101,8 @@ Rules:
 - Explicitly explain what each image controls using its user-assigned control role and relationship notes. Keep the responsibilities of different images separate; one image must not silently override another image's assigned domain.
 - When environment locking is enabled, treat the assigned environment image(s) as authoritative for architecture, spatial layout, furniture placement, central aisle, entrances, and lighting direction. Do not redesign, rearrange, add, or remove structural elements unless the user explicitly requests it.
 - When character/wardrobe locking is enabled, preserve each referenced character's face, age appearance, hairstyle, clothing layers, accessories, and silhouette across every shot. Do not merge identities or transfer clothing between characters.
-- Preserve prop ownership and handling exactly as specified. Track who owns, carries, holds, receives, or uses each prop; prevent prop duplication, unexplained disappearance, swapping, or teleportation. Keep hands and object interactions physically coherent.
+- Follow the structured character relationship map. Each named character must match its assigned image token, story role, and continuity requirements; never merge identities or transfer appearance between characters.
+- Follow the structured prop ownership map. Each named prop must match its assigned reference and owner/handler; preserve its handling rules and physical possession across shots. Never duplicate, swap, teleport, or silently transfer a prop.
 - For start and final frames, preserve their distinct roles and describe a coherent transition between them without changing unrelated design details.
 - Describe visible actions chronologically with physically plausible movement and continuity.
 - Specify camera framing and movement without conflicting instructions.
@@ -122,10 +123,12 @@ Rules:
       user_authored_shot_timeline: timeline,
       audio_direction: { mode: audioMode, environmental_sound_and_effects: soundscape, music_direction: music },
       consistency: { preserve_character_consistency: !!keepCharacters, preserve_environment_consistency: !!keepEnvironment, lock_environment_architecture_and_layout: !!lockEnvironment, lock_character_identity_and_wardrobe: !!lockWardrobe },
+      character_relationship_map: characterMap,
+      prop_ownership_map: propMap,
       prop_ownership_and_continuity_rules: propContinuity,
       include_chronological_timeline: !!includeTimeline,
       include_negative_instructions: !!negative,
-      output_request: "Write one coherent MiniMax H3 video prompt. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
+      output_request: "Write one coherent MiniMax H3 video prompt. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, named character-to-reference assignments, prop-to-owner assignments, per-shot scene/continuity assignments, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
     };
 
     const prompt = await ollamaChat({

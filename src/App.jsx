@@ -55,6 +55,8 @@ export default function App() {
   const [lockEnvironment, setLockEnvironment] = useState(true);
   const [lockWardrobe, setLockWardrobe] = useState(true);
   const [propContinuity, setPropContinuity] = useState("Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots.");
+  const [characterMap, setCharacterMap] = useState([{ id: 1, name: "Aristocratic man", referenceId: "", role: "Primary character", continuity: "Preserve the same face, hairstyle, age appearance, costume, and accessories in every shot." }, { id: 2, name: "Attendant", referenceId: "", role: "Supporting character", continuity: "Remain visually distinct from the aristocratic man; preserve costume and appearance." }]);
+  const [propMap, setPropMap] = useState([{ id: 1, name: "Black wooden jade box", owner: "Attendant", referenceId: "", handling: "The attendant carries it with both hands. Keep it in his possession until an explicitly described handover." }]);
   const [negative, setNegative] = useState(true);
   const [generated, setGenerated] = useState("");
   const [copied, setCopied] = useState(false);
@@ -70,7 +72,7 @@ export default function App() {
     { id: 1, start: 0, end: 2, action: "Establish the reception hall and show the guests in their positions." },
     { id: 2, start: 2, end: 4, action: "The aristocratic man enters with his attendant carrying the jade box." },
     { id: 3, start: 4, end: 6, action: "Guests turn their heads and follow the man's movement." },
-    { id: 4, start: 6, end: 8, action: "The man advances along the central aisle; settle on the final composition." }
+    { id: 4, start: 6, end: 8, action: "The man advances along the central aisle; settle on the final composition.", sceneAssignment: "Keep the reception hall layout and guest positions unchanged." }
   ]);
   const [summaryText, setSummaryText] = useState("A formal arrival interrupts the quiet reception as every guest turns to observe the newcomer.");
   const [styleOpening, setStyleOpening] = useState("A cinematic historical Chinese period drama, grounded photorealism, refined natural lighting, richly detailed wood and silk textures.");
@@ -98,9 +100,9 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated };
+    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated };
     try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated]);
 
   React.useEffect(() => {
     try {
@@ -109,7 +111,7 @@ export default function App() {
         setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario);
         setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
-        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); setNegative(d.negative ?? true);
+        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); setNegative(d.negative ?? true);
         if (Array.isArray(d.timeline)) setTimeline(d.timeline); setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
         setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || "");
       }
@@ -118,7 +120,7 @@ export default function App() {
   }, []);
 
   function projectSnapshot() {
-    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, updatedAt: new Date().toISOString() };
+    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -131,7 +133,7 @@ export default function App() {
   }
   function loadProject(item) {
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
-    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
     setStartImage(null); setFinalImage(null); setReferences([]); setImageAnalysis([]);
   }
   function exportProject() {
@@ -215,7 +217,7 @@ export default function App() {
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
-      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music
+      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music
     };
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -331,6 +333,26 @@ export default function App() {
                 <Toggle label="Lock character identity and wardrobe" detail="Keep faces, hair, clothing, accessories, and character appearance consistent." checked={lockWardrobe} onChange={setLockWardrobe}/>
                 <label className="field spaced"><span>Prop ownership and continuity rules</span><textarea className="mini-textarea" value={propContinuity} onChange={e=>setPropContinuity(e.target.value)} placeholder="State who owns, carries, holds, or uses each important prop."/></label>
               </div>
+              <div className="relationship-builder">
+                <div className="builder-heading"><h3>Character relationship map</h3><button className="subtle-action" onClick={() => setCharacterMap(old => [...old, { id: Date.now(), name: "New character", referenceId: "", role: "Supporting character", continuity: "Preserve identity and wardrobe across all appearances." }])}><Plus size={13}/> Add character</button></div>
+                <p className="builder-help">Connect each named story character to the image that defines their appearance.</p>
+                {characterMap.map((c) => <div className="relation-row" key={c.id}>
+                  <label className="field"><span>Character name</span><input value={c.name} onChange={e=>setCharacterMap(old=>old.map(x=>x.id===c.id?{...x,name:e.target.value}:x))}/></label>
+                  <label className="field"><span>Story role</span><input value={c.role} onChange={e=>setCharacterMap(old=>old.map(x=>x.id===c.id?{...x,role:e.target.value}:x))}/></label>
+                  <label className="field"><span>Identity reference</span><select value={c.referenceId} onChange={e=>setCharacterMap(old=>old.map(x=>x.id===c.id?{...x,referenceId:e.target.value}:x))}><option value="">Choose image token…</option>{allImages.map(im=><option key={im.uid} value={im.id}>{im.id} · {im.name}</option>)}</select></label>
+                  <label className="field"><span>Continuity requirements</span><textarea className="mini-textarea" value={c.continuity} onChange={e=>setCharacterMap(old=>old.map(x=>x.id===c.id?{...x,continuity:e.target.value}:x))}/></label>
+                  <button className="remove-shot" title="Remove character" onClick={()=>setCharacterMap(old=>old.filter(x=>x.id!==c.id))}><Trash2 size={14}/></button>
+                </div>)}
+                <div className="builder-heading prop-heading"><h3>Prop ownership map</h3><button className="subtle-action" onClick={() => setPropMap(old => [...old, { id: Date.now(), name: "New prop", owner: "", referenceId: "", handling: "Keep this object with its named owner. Do not duplicate, swap, or make it disappear." }])}><Plus size={13}/> Add prop</button></div>
+                <p className="builder-help">Assign every important object to one owner and define how it is handled.</p>
+                {propMap.map((prop) => <div className="relation-row" key={prop.id}>
+                  <label className="field"><span>Prop name</span><input value={prop.name} onChange={e=>setPropMap(old=>old.map(x=>x.id===prop.id?{...x,name:e.target.value}:x))}/></label>
+                  <label className="field"><span>Owner / handler</span><select value={prop.owner} onChange={e=>setPropMap(old=>old.map(x=>x.id===prop.id?{...x,owner:e.target.value}:x))}><option value="">Unassigned</option>{characterMap.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}</select></label>
+                  <label className="field"><span>Prop reference</span><select value={prop.referenceId} onChange={e=>setPropMap(old=>old.map(x=>x.id===prop.id?{...x,referenceId:e.target.value}:x))}><option value="">Choose image token…</option>{allImages.map(im=><option key={im.uid} value={im.id}>{im.id} · {im.name}</option>)}</select></label>
+                  <label className="field"><span>Handling and continuity</span><textarea className="mini-textarea" value={prop.handling} onChange={e=>setPropMap(old=>old.map(x=>x.id===prop.id?{...x,handling:e.target.value}:x))}/></label>
+                  <button className="remove-shot" title="Remove prop" onClick={()=>setPropMap(old=>old.filter(x=>x.id!==prop.id))}><Trash2 size={14}/></button>
+                </div>)}
+              </div>
             </div>
 
             <div className="section-card">
@@ -341,7 +363,7 @@ export default function App() {
 
             <div className="section-card">
               <div className="section-title"><span className="step">06</span><div><h2>Shot timeline</h2><p>Build the action in chronological order. Keep time ranges within the video duration.</p></div></div>
-              <div className="timeline-list">{timeline.map((shot,index)=><div className="shot-row" key={shot.id}><div className="shot-index">{String(index+1).padStart(2,"0")}</div><div className="shot-fields"><div className="shot-time"><label className="field"><span>Start (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.start} onChange={e=>updateTimeline(shot.id,"start",Number(e.target.value))}/></label><label className="field"><span>End (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.end} onChange={e=>updateTimeline(shot.id,"end",Number(e.target.value))}/></label></div><textarea className="mini-textarea" value={shot.action} onChange={e=>updateTimeline(shot.id,"action",e.target.value)} /></div><button className="remove-shot" title="Remove shot" onClick={()=>setTimeline(old=>old.filter(x=>x.id!==shot.id))}><Trash2 size={14}/></button></div>)}</div>
+              <div className="timeline-list">{timeline.map((shot,index)=><div className="shot-row" key={shot.id}><div className="shot-index">{String(index+1).padStart(2,"0")}</div><div className="shot-fields"><div className="shot-time"><label className="field"><span>Start (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.start} onChange={e=>updateTimeline(shot.id,"start",Number(e.target.value))}/></label><label className="field"><span>End (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.end} onChange={e=>updateTimeline(shot.id,"end",Number(e.target.value))}/></label></div><textarea className="mini-textarea" value={shot.action} onChange={e=>updateTimeline(shot.id,"action",e.target.value)} /><label className="field"><span>Scene / continuity assignment (optional)</span><textarea className="mini-textarea" value={shot.sceneAssignment || ""} onChange={e=>updateTimeline(shot.id,"sceneAssignment",e.target.value)} placeholder="e.g. ENV-01 controls the hall layout; keep Character A on the left; attendant retains the jade box." /></label></div><button className="remove-shot" title="Remove shot" onClick={()=>setTimeline(old=>old.filter(x=>x.id!==shot.id))}><Trash2 size={14}/></button></div>)}</div>
               <button className="subtle-action" onClick={addShot}><Plus size={14}/> Add shot</button>
             </div>
 
