@@ -52,3 +52,7 @@
 
 /* v1.2 reference authority and scope controls */
 .thumb-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.reference-detail .field input{width:100%;background:#101117;border:1px solid #343541;border-radius:7px;color:#e4e4eb;padding:8px;font-size:10px;outline:none}.reference-detail .field input:focus{border-color:#8170ef}
+
+
+/* v1.3 shot-by-shot character and prop continuity ledger */
+.shot-ledger{margin-top:10px;padding:12px;border:1px solid #46405f;border-radius:9px;background:#191824;display:flex;flex-direction:column;gap:12px}.ledger-heading{display:flex;flex-direction:column;gap:4px}.ledger-heading b{font-size:11px;color:#d9d2ff}.ledger-heading small{font-size:9px;color:#9999a8}.ledger-group{display:flex;flex-direction:column;gap:7px}.ledger-group>strong{font-size:10px;color:#c7c4d8}.ledger-row{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(130px,1fr) minmax(150px,1.4fr);gap:8px;align-items:center;padding:8px;background:#111219;border:1px solid #30313c;border-radius:7px}.ledger-row>b{font-size:10px;color:#e1e0e8}.ledger-row label{display:flex;flex-direction:column;gap:4px;min-width:0}.ledger-row label span{font-size:9px;color:#9293a1}.ledger-row select,.ledger-row input{width:100%;min-width:0;background:#0d0e14;border:1px solid #373846;border-radius:6px;color:#dedee7;padding:7px;font-size:10px;outline:none}.ledger-row select:focus,.ledger-row input:focus{border-color:#8170ef}@media(max-width:650px){.ledger-row{grid-template-columns:1fr 1fr}.ledger-row>b{grid-column:1/-1}}
