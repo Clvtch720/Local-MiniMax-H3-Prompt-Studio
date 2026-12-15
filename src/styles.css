@@ -32,3 +32,7 @@
 .shot-director-grid .field select { width:100%; background:#101117; border:1px solid #343541; border-radius:8px; color:#e4e4eb; padding:9px 10px; font-size:11px; }
 .shot-director-grid .full-span { grid-column:1 / -1; }
 @media(max-width:520px){.shot-director-grid{grid-template-columns:1fr}.shot-director-grid .full-span{grid-column:auto}}
+
+
+/* v0.9 continuity and prompt quality inspector */
+.quality-summary{display:flex;gap:14px;flex-wrap:wrap;padding:10px 12px;margin:10px 0;border:1px solid #343541;border-radius:8px;background:#12131a;color:#aeadbd;font-size:10px}.quality-summary b{color:#f0a3a3}.quality-issues{display:flex;flex-direction:column;gap:7px}.quality-issue{display:flex;gap:10px;align-items:flex-start;padding:10px 11px;border:1px solid #353642;border-radius:8px;background:#14151c}.quality-issue b{font-size:10px;color:#e5e5ed}.quality-issue p{font-size:10px;line-height:1.5;color:#a4a5b2;margin:4px 0 0}.quality-mark{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;flex:none;background:#343541;color:#d6d6df;font-size:11px;font-weight:700}.quality-issue.error{border-color:#704044}.quality-issue.error .quality-mark{background:#512b30;color:#ffb6b6}.quality-issue.warning{border-color:#665738}.quality-issue.warning .quality-mark{background:#493c25;color:#f2d28b}.quality-issue.success{border-color:#365b48}.quality-issue.success .quality-mark{background:#234432;color:#9ce0b8}.quality-footnote{font-size:9px;color:#858795;line-height:1.5;margin:11px 0 0}

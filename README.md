@@ -108,3 +108,8 @@ git commit -m "MiniMax H3 Prompt Studio v0.8"
 - Shot direction fields are saved in browser autosave and JSON project snapshots and are passed to the local Ollama text model.
 
 **Direction reminder:** Camera and transition labels are prompt-writing guidance, not guaranteed renderer controls. Review generated shot timing and continuity before using the prompt.
+
+
+## v0.9 — Continuity & Prompt Quality Inspector
+
+Adds a local, rule-based pre-generation inspector for invalid shot ranges, shots exceeding the selected duration, uncovered timing gaps, overlapping shots, non-chronological shot order, likely left/right screen-direction reversals, continuous-take camera changes, missing character/prop assignments, and unavailable reference tokens. Findings are sent with the generation request so the local prompt model can account for them without silently changing the user's story or timing. The inspector is advisory and cannot guarantee how a video model will render the prompt.

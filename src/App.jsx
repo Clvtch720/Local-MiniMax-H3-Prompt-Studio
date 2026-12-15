@@ -20,6 +20,46 @@ function makeId(index) {
 }
 
 const roleOptions = ["Identity and face", "Wardrobe and accessories", "Environment architecture and layout", "Prop design and appearance", "Lighting and color", "Composition and camera", "General visual reference"];
+function inspectPromptQuality({ timeline, duration, images, characterMap, propMap }) {
+  const issues = [];
+  const add = (level, title, detail) => issues.push({ level, title, detail });
+  if (!timeline.length) add("warning", "No shots defined", "Add at least one shot or disable the chronological timeline before generation.");
+  const ordered = [...timeline].sort((a, b) => Number(a.start) - Number(b.start));
+  if (timeline.some((shot, i) => i > 0 && Number(shot.start) < Number(timeline[i - 1].start))) add("warning", "Shot list is not chronological", "The displayed shot order differs from start-time order. Reorder shots or adjust their start times.");
+  timeline.forEach((shot, i) => {
+    const start = Number(shot.start), end = Number(shot.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) add("error", `Shot ${i + 1}: invalid time range`, "End time must be greater than start time, and both values must be zero or greater.");
+    if (end > Number(duration)) add("warning", `Shot ${i + 1}: exceeds video duration`, `This shot ends at ${end}s, beyond the selected ${duration}s duration.`);
+    if (!String(shot.action || "").trim()) add("warning", `Shot ${i + 1}: missing action`, "Describe what visibly happens in this shot.");
+  });
+  for (let i = 1; i < ordered.length; i++) {
+    const prev = ordered[i - 1], cur = ordered[i];
+    const gap = Number(cur.start) - Number(prev.end);
+    if (gap > 0.05) add("warning", `Timing gap: ${gap.toFixed(1)}s`, `There is an uncovered interval between shots ending at ${prev.end}s and starting at ${cur.start}s.`);
+    if (gap < -0.05) add("warning", `Shot overlap: ${Math.abs(gap).toFixed(1)}s`, `These shots overlap in time. Confirm that the overlap is intentional.`);
+    const prevDir = String(prev.screenDirection || "").toLowerCase();
+    const curDir = String(cur.screenDirection || "").toLowerCase();
+    const opposite = (prevDir.includes("left to right") && curDir.includes("right to left")) || (prevDir.includes("right to left") && curDir.includes("left to right"));
+    if (opposite) add("warning", "Possible screen-direction reversal", `Shots ${timeline.indexOf(prev) + 1} and ${timeline.indexOf(cur) + 1} specify opposite travel directions. Check the 180-degree axis.`);
+    if ((prev.transition || "").toLowerCase() === "continuous take" && ((prev.cameraAngle || "") !== (cur.cameraAngle || "") || (prev.framing || "") !== (cur.framing || ""))) add("warning", "Continuous-take camera change", `Shot ${timeline.indexOf(prev) + 1} requests a continuous take but the next shot changes angle or framing. Clarify whether this is one moving take or a cut.`);
+  }
+  const tokens = new Set(images.map((im) => im.id));
+  characterMap.forEach((c) => {
+    if (!String(c.name || "").trim()) add("warning", "Unnamed character", "Give each character a name so shot instructions can refer to the correct person.");
+    if (c.name && !c.referenceId) add("warning", `Character reference missing: ${c.name}`, "Assign an identity image token, or leave the character intentionally unreferenced.");
+    else if (c.referenceId && !tokens.has(c.referenceId)) add("error", `Character token unavailable: ${c.name}`, `${c.referenceId} is not among the currently uploaded images.`);
+  });
+  propMap.forEach((p) => {
+    if (p.name && !p.owner) add("warning", `Prop owner missing: ${p.name}`, "Assign a character or explicitly describe the prop as unowned/shared.");
+    if (p.name && !p.referenceId) add("warning", `Prop reference missing: ${p.name}`, "Assign a visual reference if exact prop appearance matters.");
+    else if (p.referenceId && !tokens.has(p.referenceId)) add("error", `Prop token unavailable: ${p.name}`, `${p.referenceId} is not among the currently uploaded images.`);
+  });
+  const missing = images.filter((im) => !im.referenceRole || !String(im.referenceRole).trim());
+  missing.forEach((im) => add("warning", `Reference role missing: ${im.id}`, "Choose what this image controls to reduce visual-reference ambiguity."));
+  if (!issues.length) add("success", "No obvious conflicts found", "Basic timing, reference assignments, and continuity checks look consistent. This is a rule-based check, not a guarantee of video quality.");
+  return issues;
+}
+
 function defaultReferenceRole(category) {
   return category === "character" ? "Identity and face" : category === "environment" ? "Environment architecture and layout" : category === "prop" ? "Prop design and appearance" : "General visual reference";
 }
@@ -157,6 +197,7 @@ export default function App() {
   }, [startImage, finalImage, references]);
 
   const findId = (asset) => allImages.find((item) => item.uid === asset?.uid)?.id;
+  const qualityReport = useMemo(() => inspectPromptQuality({ timeline, duration, images: allImages, characterMap, propMap }), [timeline, duration, allImages, characterMap, propMap]);
 
   function uploadSingle(file, setter, role) {
     if (!file || !file.type.startsWith("image/")) return;
@@ -217,7 +258,7 @@ export default function App() {
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
-      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music
+      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, qualityReport
     };
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -367,6 +408,13 @@ export default function App() {
               <button className="subtle-action" onClick={addShot}><Plus size={14}/> Add shot</button>
             </div>
 
+            <div className="section-card quality-card">
+              <div className="section-title"><span className="step">QC</span><div><h2>Continuity & prompt quality inspector</h2><p>Rule-based checks for timing, references, character/prop assignments, and adjacent-shot continuity. Review warnings before generating.</p></div></div>
+              <div className="quality-summary"><b>{qualityReport.filter(x=>x.level === "error").length} errors</b><span>{qualityReport.filter(x=>x.level === "warning").length} warnings</span><span>{qualityReport.length} checks</span></div>
+              <div className="quality-issues">{qualityReport.map((issue,index)=><div className={`quality-issue ${issue.level}`} key={`${issue.title}-${index}`}><span className="quality-mark">{issue.level === "error" ? "!" : issue.level === "success" ? "✓" : "•"}</span><div><b>{issue.title}</b><p>{issue.detail}</p></div></div>)}</div>
+              <p className="quality-footnote">The inspector catches common structural conflicts; it cannot verify visual truth or guarantee how a video model interprets a prompt.</p>
+            </div>
+
             <div className="section-card">
               <div className="section-title"><span className="step">07</span><div><h2>Audio & music</h2><p>Describe the soundscape and score independently from visual action.</p></div></div>
               <label className="field"><span>Audio direction</span><select value={audioMode} onChange={e=>setAudioMode(e.target.value)}><option>Diegetic ambience and synchronized sound effects</option><option>Dialogue, ambience, and synchronized sound effects</option><option>Music-led cinematic soundscape</option><option>Silent video / no audio direction</option><option>Custom audio direction</option></select></label>
@@ -375,7 +423,7 @@ export default function App() {
             </div>
 
             <div className="section-card">
-              <div className="section-title"><span className="step">08</span><div><h2>Direction & consistency</h2><p>Choose how the scene should be directed.</p></div></div>
+              <div className="section-title"><span className="step">09</span><div><h2>Direction & consistency</h2><p>Choose how the scene should be directed.</p></div></div>
               <div className="settings-grid">
                 <label className="field"><span>Camera direction</span><select value={camera} onChange={(e) => setCamera(e.target.value)}>{["Choose automatically","Wide establishing shot","Medium shot","Close-up","Tracking shot","Dolly in","Pan left / right","Static camera","Over-the-shoulder"].map((s)=><option key={s}>{s}</option>)}</select></label>
                 <label className="field"><span>Motion direction</span><select value={motion} onChange={(e) => setMotion(e.target.value)}>{["Natural, physically believable movement","Slow and deliberate movement","Dynamic cinematic movement","Subtle expressions and gestures","Custom / scenario-led"].map((s)=><option key={s}>{s}</option>)}</select></label>

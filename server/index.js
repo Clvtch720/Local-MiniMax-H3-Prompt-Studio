@@ -47,7 +47,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
-    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = []
+    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], qualityReport = []
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -110,6 +110,7 @@ Rules:
 - Blocking must preserve character positions, entrances/exits, spacing, gaze, movement paths, and prop possession. Do not add unrequested choreography.
 - Treat dialogue as exact user-authored text. Do not invent dialogue; if the field is empty, do not add speech. Preserve any supplied speaker and timing notes.
 - Make transitions between shots coherent. Do not describe a cut and a continuous take for the same boundary.
+- Review the supplied rule-based quality inspection findings. Do not silently change user-authored timing or story beats to hide a warning; preserve intent and add a concise clarification note in the prompt only when a conflict cannot be reconciled.
 - If timeline is enabled, use the user-authored shot timeline in its exact chronological order. Preserve its intended actions and time ranges; flag no new events. Ensure timing fits the requested duration.
 - Use the supplied scene summary and style opening as the prompt foundation, without contradicting the scenario.
 - Include the supplied audio mode, environmental sound effects, and music direction as separate audio guidance. Do not invent dialogue.
@@ -129,9 +130,10 @@ Rules:
       character_relationship_map: characterMap,
       prop_ownership_map: propMap,
       prop_ownership_and_continuity_rules: propContinuity,
+      pre_generation_quality_inspection: qualityReport,
       include_chronological_timeline: !!includeTimeline,
       include_negative_instructions: !!negative,
-      output_request: "Write one coherent MiniMax H3 video prompt. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, named character-to-reference assignments, prop-to-owner assignments, per-shot scene/continuity assignments, shot-specific camera angle and framing, camera movement, screen direction/axis, character blocking and movement paths, transitions, exact optional dialogue and timing, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
+      output_request: "Write one coherent MiniMax H3 video prompt. Address any supplied quality-inspection warnings transparently without inventing new events or silently changing the user’s timing. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, named character-to-reference assignments, prop-to-owner assignments, per-shot scene/continuity assignments, shot-specific camera angle and framing, camera movement, screen direction/axis, character blocking and movement paths, transitions, exact optional dialogue and timing, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
     };
 
     const prompt = await ollamaChat({
