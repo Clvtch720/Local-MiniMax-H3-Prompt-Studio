@@ -106,6 +106,8 @@ export default function App() {
   const [propMap, setPropMap] = useState([{ id: 1, name: "Black wooden jade box", owner: "Attendant", referenceId: "", handling: "The attendant carries it with both hands. Keep it in his possession until an explicitly described handover." }]);
   const [negative, setNegative] = useState(true);
   const [generated, setGenerated] = useState("");
+  const [compareHistoryId, setCompareHistoryId] = useState("");
+  const [promptSections, setPromptSections] = useState({ references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true });
   const [copied, setCopied] = useState(false);
   const [model, setModel] = useState("qwen2.5:7b");
   const [visionModel, setVisionModel] = useState("qwen2.5vl:3b");
@@ -148,9 +150,9 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated };
+    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections };
     try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections]);
 
   React.useEffect(() => {
     try {
@@ -161,7 +163,7 @@ export default function App() {
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
         setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); setNegative(d.negative ?? true);
         if (Array.isArray(d.timeline)) setTimeline(d.timeline); setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
-        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || "");
+        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || ""); if (d.promptSections) setPromptSections(d.promptSections);
       }
     } catch { /* ignore an invalid local draft */ }
     readImageBundle("current").then((assets) => {
@@ -175,7 +177,7 @@ export default function App() {
   }, []);
 
   function projectSnapshot() {
-    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, updatedAt: new Date().toISOString() };
+    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -190,7 +192,7 @@ export default function App() {
   }
   async function loadProject(item) {
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
-    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true });
     setImageAnalysis([]);
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); }
   }
@@ -219,6 +221,23 @@ export default function App() {
 
   const findId = (asset) => allImages.find((item) => item.uid === asset?.uid)?.id;
   const qualityReport = useMemo(() => inspectPromptQuality({ timeline, duration, images: allImages, characterMap, propMap }), [timeline, duration, allImages, characterMap, propMap]);
+  const referenceConflicts = useMemo(() => {
+    const issues = [];
+    const env = allImages.filter(x => /environment architecture and layout/i.test(x.referenceRole || ""));
+    if (env.length > 1) issues.push({ title: "Multiple architecture authorities", detail: `${env.map(x=>x.id).join(", ")} are all assigned to control environment architecture/layout. State which one is primary, or define exactly which details each controls.` });
+    const notes = allImages.filter(x => String(x.usageNotes || "").trim());
+    const exclusive = notes.filter(x => /only source|sole source|exclusive|ignore (all )?other|overrides? all/i.test(x.usageNotes));
+    if (exclusive.length > 1) issues.push({ title: "Overlapping exclusive reference instructions", detail: `${exclusive.map(x=>x.id).join(", ")} contain exclusive/override wording. Check that they do not claim authority over the same visual domain.` });
+    notes.forEach(x => { if (/conflict|contradict|different from|do not match/i.test(x.usageNotes)) issues.push({ title: `Possible conflict noted on ${x.id}`, detail: `Review the relationship note for ${x.name}: “${x.usageNotes}”` }); });
+    return issues;
+  }, [allImages]);
+  const promptBlocks = useMemo(() => {
+    if (!generated.trim()) return [];
+    const matches = [...generated.matchAll(/^#{1,3}\s+(.+)$/gm)];
+    if (!matches.length) return [{ title: "Full prompt", content: generated }];
+    return matches.map((m, i) => ({ title: m[1].trim(), content: generated.slice(m.index, i + 1 < matches.length ? matches[i + 1].index : generated.length).trim() }));
+  }, [generated]);
+  const comparedPrompt = promptHistory.find(item => item.id === compareHistoryId)?.prompt || "";
 
   function uploadSingle(file, setter, role) {
     if (!file || !file.type.startsWith("image/")) return;
@@ -279,7 +298,7 @@ export default function App() {
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
-      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, qualityReport
+      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, qualityReport, referenceConflicts, promptSections
     };
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -459,6 +478,15 @@ export default function App() {
               </div>
             </div>
 
+            <div className="summary-card">
+              <h3><WandSparkles size={15}/> Reference conflict check</h3>
+              {referenceConflicts.length ? referenceConflicts.map((item,i)=><div className="conflict-item" key={i}><b>{item.title}</b><p>{item.detail}</p></div>) : <p className="model-hint">No obvious reference-authority conflicts detected. This checks wording and role assignments only; review the references yourself.</p>}
+            </div>
+            <div className="summary-card">
+              <h3><ListOrdered size={15}/> Prompt sections to request</h3>
+              <p className="model-hint">Choose which sections the local model should include. The model may still combine related content.</p>
+              <div className="section-toggles">{[["references","Picture reference guide"],["characters","Character identities and continuity"],["environment","Environment and layout locks"],["shots","Chronological shot timeline"],["camera","Camera, blocking and transitions"],["audio","Audio and music direction"],["negative","Negative instructions"]].map(([key,label])=><label key={key}><input type="checkbox" checked={promptSections[key]} onChange={e=>setPromptSections(old=>({...old,[key]:e.target.checked}))}/>{label}</label>)}</div>
+            </div>
             <button className="generate" onClick={buildPrompt} disabled={generating}><Sparkles size={18}/> {generating ? "Generating locally…" : "Generate MiniMax H3 prompt"}</button>
           </section>
 
@@ -467,8 +495,10 @@ export default function App() {
               <div className="output-head"><div><span className="eyebrow">YOUR LOCAL AI RESULT</span><h2>Generated prompt</h2></div><span className="output-icon"><WandSparkles size={18}/></span></div>
               {generated ? (
                 <>
-                  <div className="output-content"><pre>{generated}</pre></div>
+                  <textarea className="prompt-editor" value={generated} onChange={e=>setGenerated(e.target.value)} aria-label="Edit generated prompt" />
                   <div className="output-actions"><button className="copy-button" onClick={copyPrompt}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? "Copied" : "Copy prompt"}</button><button className="icon-button" title="Regenerate" onClick={buildPrompt}><RefreshCw size={16}/></button></div>
+                  <div className="section-copy"><b>Copy a section</b>{promptBlocks.map((block,i)=><button className="toolbar-btn" key={i} onClick={()=>navigator.clipboard.writeText(block.content)}>{block.title}</button>)}</div>
+                  <div className="compare-panel"><b>Compare with an earlier version</b><select value={compareHistoryId} onChange={e=>setCompareHistoryId(e.target.value)}><option value="">Choose a saved version…</option>{promptHistory.map(item=><option key={item.id} value={item.id}>{item.projectName} · {new Date(item.createdAt).toLocaleString()}</option>)}</select>{comparedPrompt && <div className="compare-grid"><div><small>Earlier version</small><pre>{comparedPrompt}</pre></div><div><small>Current edited version</small><pre>{generated}</pre></div></div>}</div>
                 </>
               ) : (
                 <div className="empty-output"><div className="empty-icon"><Sparkles size={24}/></div><b>Your prompt will appear here</b><p>Enter your scenario, add any optional reference images, choose your video settings, then generate.</p></div>

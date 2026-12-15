@@ -1,8 +1,16 @@
-# MiniMax H3 Prompt Studio v1.0
+# MiniMax H3 Prompt Studio v1.1
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
 
-## What's new in v1.0
+## What's new in v1.1
+
+- Edit the generated prompt directly; changes are included in the current draft autosave.
+- Compare the current prompt side-by-side with an earlier generated version.
+- Copy individual Markdown prompt sections when the model uses headings.
+- Rule-based reference conflict warnings for overlapping architecture roles and exclusive/contradictory usage notes. These checks are advisory, not semantic guarantees.
+- Choose which prompt sections to request from the local model; output structure and compliance can vary by model.
+
+## Retained v1.0 features
 
 - **Persistent reference images:** current-project image uploads are autosaved in browser IndexedDB, separate from the smaller text/settings draft in localStorage.
 - **Saved-project image bundles:** clicking Save stores that project's reference images in IndexedDB; reopening a saved project restores them.
@@ -50,7 +58,7 @@ The local API listens on `127.0.0.1:3001` and connects to Ollama at `http://127.
 - Text/settings draft, saved-project list, and prompt history: this browser's localStorage.
 - Current project image uploads and manually saved project's image bundles: this browser's IndexedDB database (`mh3-image-store`).
 - Exported JSON: includes embedded image data, so files can be larger when many/high-resolution images are used.
-- Import: restores text/settings and embedded images from a v1.0 export. Older JSON exports without images still import as text-only projects.
+- Import: restores text/settings and embedded images from previous JSON exports. Older JSON exports without images still import as text-only projects.
 
 Browser storage is local to the browser profile and can be cleared by browser data cleanup. Keep exported JSON backups for important projects. Large image collections may exceed browser storage limits; if autosave cannot store an image bundle, export the project and keep a backup. Image files are resized locally in the browser before being sent to the local Ollama backend for analysis.
 
@@ -74,5 +82,5 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v1.0"
+git commit -m "MiniMax H3 Prompt Studio v1.1"
 ```
