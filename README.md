@@ -1,58 +1,74 @@
-# MiniMax H3 Prompt Studio — Local Vision AI v0.4
+# MiniMax H3 Prompt Studio v0.5
 
-A local-first React + Vite prompt writer connected to Ollama through a local Express API. This version adds real local image understanding: uploaded images are resized in the browser, sent only to your local Ollama service, analyzed by a vision model, and then used as grounded context for prompt writing.
+A local-first prompt workspace for planning and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your own computer; this project does not call a cloud LLM API.
 
-## What's new in v0.4
-- Local vision analysis of start frame, final frame, characters, environments, props, and other references.
-- Stable `<Picture1>`, `<Picture2>`, ... IDs follow the order in which images were first uploaded across all image slots.
-- Each image description is associated with its exact Picture ID and role.
-- Vision analysis runs sequentially; the vision model is asked to unload after each image so the text model can run afterward. This helps reduce VRAM pressure on 8 GB GPUs, though it does not guarantee all models will fit or run quickly.
-- Images are resized locally to a maximum 1280-pixel long edge before being sent to the local API.
-- Shows the image-analysis descriptions used to generate the prompt.
+## v0.5 additions
 
-## Windows setup
-1. Install Node.js 20+.
-2. Install/update Ollama: https://ollama.com/download
-3. Open PowerShell or CMD and download the recommended models:
+- Browser autosave for the current text/settings draft.
+- Saved project snapshots, open saved projects, JSON import, and JSON export.
+- Editable scene summary and style-opening sections.
+- Editable chronological shot timeline with add/remove controls.
+- Separate global audio mode, environmental sound/effects, and music direction.
+- The local prompt-generation request now includes these authored sections, rather than asking the model to invent a generic timeline.
 
-```bash
+## Requirements
+
+- Windows 10/11 64-bit (or another supported Node.js platform)
+- Node.js 20 or newer
+- Ollama installed and running: https://ollama.com/download
+- A local text model and a local vision model. Example defaults:
+
+```powershell
 ollama pull qwen2.5:7b
 ollama pull qwen2.5vl:3b
 ```
 
-`qwen2.5vl:3b` is a vision-language model with image input. Its Ollama library listing reports a 3.2 GB model download and requires Ollama 0.7.0 or later. See [Ollama qwen2.5vl](https://ollama.com/library/qwen2.5vl) and [the 3B model tag](https://ollama.com/library/qwen2.5vl:3b).
+The text model and vision model are configurable in the Local AI Engine panel. On an 8 GB GPU, performance depends on quantization, context size, RAM, and Ollama offloading. If the 7B text model is too slow or runs out of memory, choose a smaller installed text model.
 
-4. Open a terminal in this project folder and run:
+## Run
 
-```bash
+1. Extract this ZIP.
+2. Open PowerShell in the extracted `minimax-h3-prompt-studio` folder.
+3. Install dependencies:
+
+```powershell
 npm install
+```
+
+4. Start the frontend and local API:
+
+```powershell
 npm run dev
 ```
 
-5. Open http://localhost:5173. The Local AI Engine panel should show whether Ollama is connected.
-6. Keep the text model field as `qwen2.5:7b` and vision model field as `qwen2.5vl:3b`, unless you have installed different compatible models.
+5. Open http://localhost:5173.
 
-## Hardware note for your 8 GB RTX 5060
-Start with the 3B vision model. The model file size is not the same as runtime VRAM use; image resolution, context, Ollama overhead, and the text model also affect memory. This app processes images one at a time and asks Ollama to release the vision model before text generation. If you get out-of-memory errors or very slow generation, try a smaller text model such as `qwen2.5:3b`, close other GPU-heavy applications, and check `ollama ps` to see model placement.
+The local API listens on `127.0.0.1:3001` and connects to Ollama at `http://127.0.0.1:11434` by default.
 
-## Privacy and local-use behavior
-- Browser-side resizing happens on your computer.
-- The app sends image bytes to `127.0.0.1:3001`; the local server forwards them to `127.0.0.1:11434` (Ollama).
-- No external cloud LLM API is used by this app. Do not expose the local server port to the public internet.
-- There is no app-imposed per-prompt cloud quota or per-prompt API fee. Practical usage is limited by your hardware, electricity, storage, model license/terms, and generation speed; “unlimited” does not mean infinite compute.
+## Saved data and image privacy
 
-## Current scope
-This app writes MiniMax H3 prompts; it does not generate videos or call MiniMax's video-generation service. The website you supplied is used as a workflow/UI reference. This version has not yet implemented all of its saved-prompt, import/export, task-relationship, builder-draft, and global-audio controls; those are planned as subsequent feature work.
+- The current text/settings draft and saved project snapshots are stored in this browser's localStorage.
+- Use Export to create a portable JSON copy; Import restores that JSON into the editor.
+- Uploaded image files are analyzed by the local Ollama vision model during generation. Image binaries are not included in browser autosave or JSON project exports. Re-add images after reloading or importing a project.
+- The project does not upload prompt content or images to a cloud AI provider. The app uses local network requests to its own backend and Ollama.
 
-## Architecture
-- React/Vite frontend: `src/`
-- Express local API: `server/index.js`
-- Ollama endpoint: `http://127.0.0.1:11434`
-- Local API: `http://127.0.0.1:3001`
+## Current limits
+
+- This is a prompt-writing workspace, not a MiniMax video renderer. It does not submit jobs to a hosted MiniMax service.
+- Local usage has no per-prompt cloud API charge, but is still limited by your hardware, memory, time, electricity, and model licenses/terms.
+- Picture tokens are assigned in upload order across the start image, reference images, and final image. Removing an image can change the visible numbering on the next generation.
+- The generated prompt is model output. Review the timeline and reference mapping before using it.
+
+## Build
+
+```powershell
+npm run build
+```
 
 ## Git
-```bash
+
+```powershell
 git init
 git add .
-git commit -m "Add local vision analysis to MiniMax prompt studio"
+git commit -m "MiniMax H3 Prompt Studio v0.5"
 ```
