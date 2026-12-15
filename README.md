@@ -1,4 +1,4 @@
-# MiniMax H3 Prompt Studio v0.6
+# MiniMax H3 Prompt Studio v0.7
 
 A local-first prompt workspace for planning and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your own computer; this project does not call a cloud LLM API.
 
@@ -70,7 +70,7 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v0.6"
+git commit -m "MiniMax H3 Prompt Studio v0.7"
 ```
 
 
@@ -84,3 +84,15 @@ git commit -m "MiniMax H3 Prompt Studio v0.6"
 - All reference analysis and prompt writing remain local through Ollama.
 
 **Image persistence note:** Uploaded image files are still not embedded in browser autosave or JSON project exports. Re-add them after reloading or importing a project. Token stability applies to the active upload session; a fresh session assigns new tokens.
+
+
+## v0.7 — Character & Scene Relationship Builder
+
+- Create named character records and link each one to an uploaded identity reference token.
+- Define each character's story role and identity/wardrobe continuity requirements.
+- Create prop records with an explicit owner/handler, optional prop reference token, and handling rules.
+- Add per-shot scene and continuity assignments alongside the chronological action timeline.
+- These structured maps are included in local prompt-generation requests and project autosave/export.
+- All inference remains local through Ollama.
+
+**Reminder:** image binaries are not included in autosave or JSON exports. After reopening a project, re-add the images and reselect their reference tokens in the character/prop maps.

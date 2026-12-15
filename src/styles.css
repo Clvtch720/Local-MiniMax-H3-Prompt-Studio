@@ -14,3 +14,15 @@
 
 /* v0.6 reference intelligence */
 .reference-detail{grid-column:span 1}.reference-detail .thumb-meta{display:flex;flex-direction:column;gap:9px}.reference-detail .field{font-size:9px}.reference-detail .field select{font-size:10px;padding:8px}.reference-detail .mini-textarea{min-height:55px;font-size:10px}.continuity-panel{margin-top:14px;padding:14px;border:1px solid #45405f;border-radius:9px;background:#191824}.continuity-panel h3{font-size:12px;margin:0 0 8px;color:#d5ceff}.continuity-panel .toggle-row{padding:11px 1px}
+
+/* v0.7 structured relationship builder */
+.relationship-builder { margin-top: 18px; padding: 16px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; background: var(--panel-soft, rgba(127,127,127,.035)); }
+.builder-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin: 4px 0 6px; }
+.builder-heading h3 { margin:0; font-size:15px; }
+.builder-help { margin:0 0 12px; color:var(--muted, #777); font-size:12px; }
+.relation-row { display:grid; grid-template-columns: minmax(130px,1fr) minmax(130px,1fr); gap:10px; padding:12px 0; border-top:1px solid var(--line, #e5e7eb); position:relative; }
+.relation-row .field { min-width:0; }
+.relation-row .field:nth-last-of-type(1) { grid-column:1 / -1; }
+.relation-row .remove-shot { position:absolute; right:0; top:8px; }
+.prop-heading { margin-top:22px; }
+@media (max-width: 700px) { .relation-row { grid-template-columns:1fr; padding-right:28px; } .relation-row .field:nth-last-of-type(1) { grid-column:auto; } .builder-heading { align-items:flex-start; flex-direction:column; } }
