@@ -108,6 +108,10 @@ Rules:
 - Treat each timeline entry as a complete shot-direction record. Respect its camera angle, framing/shot size, camera movement, screen direction/axis, character blocking, transition, and optional dialogue fields.
 - Keep screen direction and the 180-degree axis consistent across adjacent shots unless the user explicitly directs a motivated axis change. Do not reverse travel direction or swap left/right character positions accidentally.
 - Blocking must preserve character positions, entrances/exits, spacing, gaze, movement paths, and prop possession. Do not add unrequested choreography.
+- Treat each shot's characterStates as an explicit continuity ledger: preserve visibility status (present, entering, exiting, off-screen) and the stated position/eyeline. Do not make a character reappear after being off-screen or exiting unless the shot explicitly marks an entrance or describes the transition.
+- Treat each shot's propStates as an explicit possession ledger: preserve the named holder or stationary/off-screen state and the stated location/handling. A change of holder requires an explicitly described handover, pass, placement, or pickup; never silently transfer an object.
+- When adjacent shot ledger entries show a character changing sides, describe a clear motivated crossing path only if the user supplied one. Otherwise preserve the established screen side and flag the inconsistency rather than inventing movement.
+- The continuity ledger is more specific than generic blocking prose when both are supplied. If they contradict, preserve the user's exact authored instructions and surface the conflict clearly instead of silently choosing.
 - Treat dialogue as exact user-authored text. Do not invent dialogue; if the field is empty, do not add speech. Preserve any supplied speaker and timing notes.
 - Make transitions between shots coherent. Do not describe a cut and a continuous take for the same boundary.
 - Review the supplied reference conflict findings. If two images claim the same exclusive authority, explain the conflict and preserve the user-authored notes rather than guessing which image wins. Findings are advisory.
