@@ -1,4 +1,4 @@
-# MiniMax H3 Prompt Studio v0.7
+# MiniMax H3 Prompt Studio v0.8
 
 A local-first prompt workspace for planning and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your own computer; this project does not call a cloud LLM API.
 
@@ -70,7 +70,7 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v0.7"
+git commit -m "MiniMax H3 Prompt Studio v0.8"
 ```
 
 
@@ -96,3 +96,15 @@ git commit -m "MiniMax H3 Prompt Studio v0.7"
 - All inference remains local through Ollama.
 
 **Reminder:** image binaries are not included in autosave or JSON exports. After reopening a project, re-add the images and reselect their reference tokens in the character/prop maps.
+
+
+## v0.8 — Advanced Shot Director
+
+- Direct each timeline shot with an explicit camera angle, framing/shot size, and camera movement.
+- Specify screen direction and the 180-degree axis to reduce accidental left/right reversals between shots.
+- Describe character blocking, entrances/exits, spacing, gaze, and movement paths per shot.
+- Choose a transition for each shot boundary.
+- Add optional exact dialogue and timing notes; the model is instructed not to invent dialogue.
+- Shot direction fields are saved in browser autosave and JSON project snapshots and are passed to the local Ollama text model.
+
+**Direction reminder:** Camera and transition labels are prompt-writing guidance, not guaranteed renderer controls. Review generated shot timing and continuity before using the prompt.
