@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
   ChevronDown, Clapperboard, Users, Building2, Package, Camera,
-  Clock3, WandSparkles, Check, FileImage, X
+  Clock3, WandSparkles, Check, FileImage, X, Plus, Save, Download, FolderOpen, Music2, ListOrdered, CopyPlus
 } from "lucide-react";
 
 const initialScenario = `A wealthy aristocratic man enters a traditional Chinese reception hall. His attendant follows behind carrying a black wooden jade box with both hands. Guests turn their heads to look at him as he walks toward the central aisle.`;
@@ -55,6 +55,21 @@ export default function App() {
   const [localStatus, setLocalStatus] = useState({ checking: true, ok: false, models: [], error: "" });
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState("");
+  const [projectName, setProjectName] = useState("Untitled video prompt");
+  const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
+  const [timeline, setTimeline] = useState([
+    { id: 1, start: 0, end: 2, action: "Establish the reception hall and show the guests in their positions." },
+    { id: 2, start: 2, end: 4, action: "The aristocratic man enters with his attendant carrying the jade box." },
+    { id: 3, start: 4, end: 6, action: "Guests turn their heads and follow the man's movement." },
+    { id: 4, start: 6, end: 8, action: "The man advances along the central aisle; settle on the final composition." }
+  ]);
+  const [summaryText, setSummaryText] = useState("A formal arrival interrupts the quiet reception as every guest turns to observe the newcomer.");
+  const [styleOpening, setStyleOpening] = useState("A cinematic historical Chinese period drama, grounded photorealism, refined natural lighting, richly detailed wood and silk textures.");
+  const [audioMode, setAudioMode] = useState("Diegetic ambience and synchronized sound effects");
+  const [soundscape, setSoundscape] = useState("Soft room ambience, subtle fabric movement, measured footsteps, quiet guest murmurs.");
+  const [music, setMusic] = useState("Restrained traditional Chinese instrumental score, low in the mix; build gently as the guests notice the arrival.");
+  const [autoSaved, setAutoSaved] = useState(false);
+  const hydrated = useRef(false);
   const uploadSequence = useRef(0);
 
   React.useEffect(() => {
@@ -67,6 +82,58 @@ export default function App() {
     });
     return () => { active = false; };
   }, []);
+
+  React.useEffect(() => {
+    try { localStorage.setItem("mh3-saved-projects", JSON.stringify(savedProjects)); } catch { /* browser storage may be full */ }
+  }, [savedProjects]);
+
+  React.useEffect(() => {
+    if (!hydrated.current) return;
+    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated };
+    try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated]);
+
+  React.useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem("mh3-current-draft") || "null");
+      if (d) {
+        setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario);
+        setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
+        setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
+        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setNegative(d.negative ?? true);
+        if (Array.isArray(d.timeline)) setTimeline(d.timeline); setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
+        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || "");
+      }
+    } catch { /* ignore an invalid local draft */ }
+    hydrated.current = true;
+  }, []);
+
+  function projectSnapshot() {
+    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, updatedAt: new Date().toISOString() };
+  }
+  function saveProject() {
+    const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
+    setSavedProjects((old) => [item, ...old.filter((p) => p.projectName !== projectName)].slice(0, 100));
+  }
+  function duplicateProject() {
+    setProjectName(`${projectName} (copy)`);
+    const item = { ...projectSnapshot(), projectName: `${projectName} (copy)`, id: `p-${Date.now()}` };
+    setSavedProjects((old) => [item, ...old].slice(0, 100));
+  }
+  function loadProject(item) {
+    setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
+    setStartImage(null); setFinalImage(null); setReferences([]); setImageAnalysis([]);
+  }
+  function exportProject() {
+    const blob = new Blob([JSON.stringify(projectSnapshot(), null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${(projectName || "minimax-prompt").replace(/[^a-z0-9-_]+/gi, "-")}.json`; a.click(); URL.revokeObjectURL(url);
+  }
+  function importProject(file) {
+    if (!file) return; const reader = new FileReader(); reader.onload = () => { try { loadProject(JSON.parse(String(reader.result))); } catch { setGenerationError("That project file is not valid JSON."); } }; reader.readAsText(file);
+  }
+  function updateTimeline(id, key, value) { setTimeline((old) => old.map((shot) => shot.id === id ? { ...shot, [key]: value } : shot)); }
+  function addShot() { const last = timeline[timeline.length - 1]; const start = last ? Number(last.end) : 0; setTimeline((old) => [...old, { id: Date.now(), start, end: Math.min(duration, start + 2), action: "Describe the next visible action and camera behavior." }]); }
 
   const allImages = useMemo(() => {
     // IDs follow upload order across all uploaded image slots.
@@ -135,7 +202,7 @@ export default function App() {
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
-      keepCharacters, keepEnvironment, includeTimeline, negative
+      keepCharacters, keepEnvironment, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music
     };
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -153,22 +220,6 @@ export default function App() {
     }
   }
 
-  function makeTimeline(seconds, text) {
-    const beats = Math.min(4, Math.max(2, Math.ceil(seconds / 2)));
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    const actions = [
-      "Establish the setting, composition, and positions of the visible subjects.",
-      "Begin the primary character action with clear, readable movement.",
-      "Continue the action while preserving spatial and character continuity.",
-      "Complete the action and settle into a clear final composition.",
-    ];
-    return Array.from({ length: beats }, (_, i) => {
-      const start = Math.round((seconds * i / beats) * 10) / 10;
-      const end = Math.round((seconds * (i + 1) / beats) * 10) / 10;
-      const action = actions[Math.min(i, actions.length - 1)];
-      return `${start.toFixed(1)}–${end.toFixed(1)}s: ${action}`;
-    }).join("\n");
-  }
 
   async function copyPrompt() {
     if (!generated) return;
@@ -216,7 +267,8 @@ export default function App() {
       </aside>
 
       <main className="main">
-        <header className="topbar"><div><span className="eyebrow">VIDEO PROMPT WORKSPACE</span><h1>MiniMax H3 Prompt Writer</h1><p>Plan the scene. Assign references. Generate your prompt.</p></div><div className="model-pill"><span className="status-dot"/> Prompt mode</div></header>
+        <header className="topbar"><div><span className="eyebrow">VIDEO PROMPT WORKSPACE</span><h1>MiniMax H3 Prompt Writer</h1><p>Plan the scene. Assign references. Generate your prompt.</p></div><div className="top-actions"><span className="autosave">{autoSaved ? "● Draft autosaved" : "Draft not saved"}</span><button className="toolbar-btn" onClick={saveProject}><Save size={14}/> Save</button><button className="toolbar-btn" onClick={duplicateProject}><CopyPlus size={14}/> Duplicate</button><button className="toolbar-btn" onClick={exportProject}><Download size={14}/> Export</button><label className="toolbar-btn import-btn"><FolderOpen size={14}/> Import<input type="file" accept="application/json,.json" onChange={(e)=>{importProject(e.target.files?.[0]);e.target.value="";}}/></label></div></header>
+        <div className="project-bar"><input aria-label="Project name" value={projectName} onChange={(e)=>setProjectName(e.target.value)} /><select aria-label="Saved projects" defaultValue="" onChange={(e)=>{const p=savedProjects.find(x=>x.id===e.target.value);if(p)loadProject(p);e.target.value="";}}><option value="">Open saved project…</option>{savedProjects.map(p=><option key={p.id} value={p.id}>{p.projectName}</option>)}</select><span>{savedProjects.length} saved</span></div>
         <div className="workspace">
           <section className="editor">
             <div className="section-card">
@@ -263,7 +315,26 @@ export default function App() {
             </div>
 
             <div className="section-card">
-              <div className="section-title"><span className="step">05</span><div><h2>Direction & consistency</h2><p>Choose how the scene should be directed.</p></div></div>
+              <div className="section-title"><span className="step">05</span><div><h2>Summary & style opening</h2><p>Set the high-level intent and visual language before the shot details.</p></div></div>
+              <label className="field"><span>Scene summary</span><textarea className="mini-textarea" value={summaryText} onChange={e=>setSummaryText(e.target.value)} placeholder="One or two sentences describing the overall scene…"/></label>
+              <label className="field spaced"><span>Style opening</span><textarea className="mini-textarea" value={styleOpening} onChange={e=>setStyleOpening(e.target.value)} placeholder="Describe the visual style, period, lighting, texture, and mood…"/></label>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title"><span className="step">06</span><div><h2>Shot timeline</h2><p>Build the action in chronological order. Keep time ranges within the video duration.</p></div></div>
+              <div className="timeline-list">{timeline.map((shot,index)=><div className="shot-row" key={shot.id}><div className="shot-index">{String(index+1).padStart(2,"0")}</div><div className="shot-fields"><div className="shot-time"><label className="field"><span>Start (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.start} onChange={e=>updateTimeline(shot.id,"start",Number(e.target.value))}/></label><label className="field"><span>End (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.end} onChange={e=>updateTimeline(shot.id,"end",Number(e.target.value))}/></label></div><textarea className="mini-textarea" value={shot.action} onChange={e=>updateTimeline(shot.id,"action",e.target.value)} /></div><button className="remove-shot" title="Remove shot" onClick={()=>setTimeline(old=>old.filter(x=>x.id!==shot.id))}><Trash2 size={14}/></button></div>)}</div>
+              <button className="subtle-action" onClick={addShot}><Plus size={14}/> Add shot</button>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title"><span className="step">07</span><div><h2>Audio & music</h2><p>Describe the soundscape and score independently from visual action.</p></div></div>
+              <label className="field"><span>Audio direction</span><select value={audioMode} onChange={e=>setAudioMode(e.target.value)}><option>Diegetic ambience and synchronized sound effects</option><option>Dialogue, ambience, and synchronized sound effects</option><option>Music-led cinematic soundscape</option><option>Silent video / no audio direction</option><option>Custom audio direction</option></select></label>
+              <label className="field spaced"><span>Environmental sound and effects</span><textarea className="mini-textarea" value={soundscape} onChange={e=>setSoundscape(e.target.value)} placeholder="Footsteps, room tone, cloth movement, crowd reactions…"/></label>
+              <label className="field spaced"><span>Music direction</span><textarea className="mini-textarea" value={music} onChange={e=>setMusic(e.target.value)} placeholder="Instrumentation, mood, pacing, intensity, and mix…"/></label>
+            </div>
+
+            <div className="section-card">
+              <div className="section-title"><span className="step">08</span><div><h2>Direction & consistency</h2><p>Choose how the scene should be directed.</p></div></div>
               <div className="settings-grid">
                 <label className="field"><span>Camera direction</span><select value={camera} onChange={(e) => setCamera(e.target.value)}>{["Choose automatically","Wide establishing shot","Medium shot","Close-up","Tracking shot","Dolly in","Pan left / right","Static camera","Over-the-shoulder"].map((s)=><option key={s}>{s}</option>)}</select></label>
                 <label className="field"><span>Motion direction</span><select value={motion} onChange={(e) => setMotion(e.target.value)}>{["Natural, physically believable movement","Slow and deliberate movement","Dynamic cinematic movement","Subtle expressions and gestures","Custom / scenario-led"].map((s)=><option key={s}>{s}</option>)}</select></label>

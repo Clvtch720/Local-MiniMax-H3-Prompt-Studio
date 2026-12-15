@@ -47,7 +47,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, includeTimeline, negative, model,
-    visionModel
+    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = ""
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -101,7 +101,9 @@ Rules:
 - Describe visible actions chronologically with physically plausible movement and continuity.
 - Specify camera framing and movement without conflicting instructions.
 - Preserve faces, clothing, props, environment layout, lighting, and screen direction when requested.
-- If timeline is enabled, allocate action beats across the requested duration; timeline intervals must cover the full duration without gaps or overlap.
+- If timeline is enabled, use the user-authored shot timeline in its exact chronological order. Preserve its intended actions and time ranges; flag no new events. Ensure timing fits the requested duration.
+- Use the supplied scene summary and style opening as the prompt foundation, without contradicting the scenario.
+- Include the supplied audio mode, environmental sound effects, and music direction as separate audio guidance. Do not invent dialogue.
 - Include concise negative instructions only when enabled.
 - Do not claim undocumented MiniMax parameters or unsupported controls. Output only the finished prompt with useful section headings.`;
 
@@ -110,10 +112,14 @@ Rules:
       video_settings: { duration_seconds: duration, aspect_ratio: aspect, resolution_target: resolution, visual_style: style, camera_direction: camera, motion_direction: motion },
       image_references: referenceList,
       locally_analyzed_images: imageDescriptions,
+      scene_summary: summaryText,
+      style_opening: styleOpening,
+      user_authored_shot_timeline: timeline,
+      audio_direction: { mode: audioMode, environmental_sound_and_effects: soundscape, music_direction: music },
       consistency: { preserve_character_consistency: !!keepCharacters, preserve_environment_consistency: !!keepEnvironment },
       include_chronological_timeline: !!includeTimeline,
       include_negative_instructions: !!negative,
-      output_request: "Write one coherent MiniMax H3 video prompt. Include a reference guide mapping each exact Picture token to its visual role and description."
+      output_request: "Write one coherent MiniMax H3 video prompt. Include the scene summary, style opening, exact Picture-token reference guide, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only the supplied shot beats; do not fabricate events."
     };
 
     const prompt = await ollamaChat({
