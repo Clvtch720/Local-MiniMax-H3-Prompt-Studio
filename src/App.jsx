@@ -26,6 +26,7 @@ function fileToAsset(file, category, role = "reference", sequence = 0) {
     url: URL.createObjectURL(file),
     name: file.name,
     sequence,
+    id: makeId(sequence),
     category,
     role,
   };
@@ -49,6 +50,8 @@ export default function App() {
   const [generated, setGenerated] = useState("");
   const [copied, setCopied] = useState(false);
   const [model, setModel] = useState("qwen2.5:7b");
+  const [visionModel, setVisionModel] = useState("qwen2.5vl:3b");
+  const [imageAnalysis, setImageAnalysis] = useState([]);
   const [localStatus, setLocalStatus] = useState({ checking: true, ok: false, models: [], error: "" });
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState("");
@@ -72,7 +75,7 @@ export default function App() {
       ...references.map((r) => ({ ...r, slot: "reference" })),
       ...(finalImage ? [{ ...finalImage, slot: "final" }] : []),
     ].sort((a, b) => a.sequence - b.sequence);
-    return ordered.map((item, i) => ({ ...item, id: makeId(i) }));
+    return ordered;
   }, [startImage, finalImage, references]);
 
   const findId = (asset) => allImages.find((item) => item.uid === asset?.uid)?.id;
@@ -94,6 +97,26 @@ export default function App() {
     setReferences((old) => old.filter((item) => item.uid !== uid));
   }
 
+  async function imageToBase64(file) {
+    // Resize locally before sending to the local Ollama server.
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
+    if (!blob) throw new Error(`Could not process image: ${file.name}`);
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = () => reject(new Error(`Could not read image: ${file.name}`));
+      reader.readAsDataURL(blob);
+    });
+  }
+
   async function buildPrompt() {
     if (!scenario.trim()) {
       setGenerationError("Please enter a scenario first.");
@@ -102,14 +125,18 @@ export default function App() {
     setGenerating(true);
     setGenerationError("");
     setCopied(false);
+    try {
     const payload = {
-      scenario, duration, aspect, resolution, style, camera, motion, model,
+      scenario, duration, aspect, resolution, style, camera, motion, model, visionModel,
+      images: await Promise.all(allImages.map(async (image) => ({
+        id: image.id, name: image.name, category: image.category, role: image.slot,
+        base64: await imageToBase64(image.file)
+      }))),
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
       keepCharacters, keepEnvironment, includeTimeline, negative
     };
-    try {
       const response = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,6 +145,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Local prompt generation failed.");
       setGenerated(data.prompt);
+      setImageAnalysis(data.imageDescriptions || []);
     } catch (error) {
       setGenerationError(error.message || "Could not generate prompt locally.");
     } finally {
@@ -268,12 +296,15 @@ export default function App() {
               <div className={`connection-state ${localStatus.ok ? "connected" : "disconnected"}`}>
                 <span className="status-dot"/>{localStatus.checking ? "Checking Ollama…" : localStatus.ok ? "Ollama connected" : "Ollama not connected"}
               </div>
-              <label className="field model-field"><span>Local model name</span><input value={model} onChange={(e) => setModel(e.target.value)} placeholder="qwen2.5:7b"/></label>
+              <label className="field model-field"><span>Text generation model</span><input value={model} onChange={(e) => setModel(e.target.value)} placeholder="qwen2.5:7b"/></label>
+              <label className="field model-field"><span>Vision model (image analysis)</span><input value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder="qwen2.5vl:3b"/></label>
+              <small className="model-hint">Recommended lightweight vision model: qwen2.5vl:3b. Image analysis runs locally before prompt writing.</small>
               {localStatus.ok && localStatus.models.length > 0 && <small className="model-hint">Installed: {localStatus.models.join(", ")}</small>}
               {!localStatus.ok && <small className="model-hint">{localStatus.error || "Install Ollama and download a model to enable local AI."}</small>}
             </div>
+            {imageAnalysis.length > 0 && <div className="summary-card"><h3><ImagePlus size={15}/> Local image analysis</h3>{imageAnalysis.map((item) => <div className="analysis-item" key={item.id}><b>{item.id} · {item.name}</b><p>{item.description}</p></div>)}</div>}
             {generationError && <div className="error-box">{generationError}</div>}
-            <div className="summary-card"><h3><Clock3 size={15}/> Project summary</h3><Summary label="Duration" value={`${duration} seconds`}/><Summary label="Format" value={`${aspect} · ${resolution}`}/><Summary label="Start image" value={startImage ? "Added" : "Not added"}/><Summary label="Final image" value={finalImage ? "Added" : "Not added"}/><Summary label="Reference images" value={`${references.length} uploaded`}/><Summary label="Prompt engine" value="Local template (starter)"/></div>
+            <div className="summary-card"><h3><Clock3 size={15}/> Project summary</h3><Summary label="Duration" value={`${duration} seconds`}/><Summary label="Format" value={`${aspect} · ${resolution}`}/><Summary label="Start image" value={startImage ? "Added" : "Not added"}/><Summary label="Final image" value={finalImage ? "Added" : "Not added"}/><Summary label="Reference images" value={`${references.length} uploaded`}/><Summary label="Prompt engine" value="Local Ollama + vision"/></div>
             <div className="notice"><b>Local-first generation</b><p>Prompt writing runs through a model installed on your own computer using Ollama. No cloud LLM API key or per-prompt service fee is required. Speed and practical usage depend on your hardware and model size.</p></div>
           </aside>
         </div>
