@@ -46,7 +46,7 @@ app.post("/api/generate", async (req, res) => {
   const {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
-    keepCharacters, keepEnvironment, includeTimeline, negative, model,
+    keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
     visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = ""
   } = req.body || {};
 
@@ -71,23 +71,25 @@ app.post("/api/generate", async (req, res) => {
         throw new Error(`${image.name || image.id} is too large after local image resizing. Try a smaller image.`);
       }
       const roleLabel = image.role === "start" ? "opening/start frame" : image.role === "final" ? "ending/final frame" : `${image.category || "reference"} reference`;
+      const referencePurpose = image.referenceRole || roleLabel;
+      const usageNotes = image.usageNotes || "No additional usage notes supplied.";
       const description = await ollamaChat({
         model: selectedVisionModel,
         messages: [{
           role: "user",
-          content: `Analyze this image for a MiniMax H3 video prompt. It is ${image.id}, used as a ${roleLabel}. Describe only visible facts: subject identity/appearance, clothing, pose, objects, architecture, spatial layout, lighting, colors, composition, camera angle, and distinctive details as relevant. Do not invent hidden details or events. Be concise but specific. Explain what must remain visually consistent.`,
+          content: `Analyze this image for a MiniMax H3 video prompt. Token: ${image.id}. Slot: ${roleLabel}. User-assigned control: ${referencePurpose}. User relationship notes: ${usageNotes}. Prioritize visual evidence relevant to the assigned control. Describe only visible facts; do not infer hidden details. Identify the exact details this image should govern and any visible continuity anchors.`,
           images: [image.base64]
         }],
         options: { temperature: 0.2 },
         keep_alive: 0
       });
-      imageDescriptions.push({ id: image.id, name: image.name || image.id, category: image.category, role: image.role, description });
+      imageDescriptions.push({ id: image.id, name: image.name || image.id, category: image.category, role: image.role, referenceRole: image.referenceRole, usageNotes: image.usageNotes, sequence: image.sequence, description });
     }
 
     const referenceList = [
-      ...(startImageId ? [{ id: startImageId, role: "START FRAME", instruction: "Use as the exact opening visual reference." }] : []),
-      ...references.map((r) => ({ id: r.id, role: r.category || "REFERENCE", instruction: "Use for the corresponding visual details." })),
-      ...(finalImageId ? [{ id: finalImageId, role: "FINAL FRAME", instruction: "Guide the video toward this final visual composition." }] : [])
+      ...(startImageId ? [{ id: startImageId, role: "START FRAME", control: imageDescriptions.find((item) => item.id === startImageId)?.referenceRole || "Exact opening composition", relationship_notes: imageDescriptions.find((item) => item.id === startImageId)?.usageNotes || "", instruction: "Use as the exact opening visual reference." }] : []),
+      ...references.map((r) => { const detail = imageDescriptions.find((item) => item.id === r.id); return { id: r.id, role: r.category || "REFERENCE", control: detail?.referenceRole || "General visual reference", relationship_notes: detail?.usageNotes || "", instruction: "Use only for its assigned visual responsibility; do not transfer unrelated details." }; }),
+      ...(finalImageId ? [{ id: finalImageId, role: "FINAL FRAME", control: imageDescriptions.find((item) => item.id === finalImageId)?.referenceRole || "Target ending composition", relationship_notes: imageDescriptions.find((item) => item.id === finalImageId)?.usageNotes || "", instruction: "Guide the video toward this final visual composition." }] : [])
     ];
 
     const system = `You are a professional AI video prompt writer. Transform the user's scenario, settings, and locally analyzed image descriptions into a clear, detailed, production-ready MiniMax H3 prompt.
@@ -96,7 +98,10 @@ Rules:
 - Preserve the user's story, characters, actions, and intended meaning. Do not add plot events that were not requested.
 - Use exact image reference tokens such as <Picture1>. Never invent, renumber, omit, or alter supplied tokens.
 - Treat each image description as visual evidence for its matching token. Do not confuse one reference with another.
-- Explicitly explain what each image controls: character identity/wardrobe, environment/layout, props, style, opening frame, or final frame.
+- Explicitly explain what each image controls using its user-assigned control role and relationship notes. Keep the responsibilities of different images separate; one image must not silently override another image's assigned domain.
+- When environment locking is enabled, treat the assigned environment image(s) as authoritative for architecture, spatial layout, furniture placement, central aisle, entrances, and lighting direction. Do not redesign, rearrange, add, or remove structural elements unless the user explicitly requests it.
+- When character/wardrobe locking is enabled, preserve each referenced character's face, age appearance, hairstyle, clothing layers, accessories, and silhouette across every shot. Do not merge identities or transfer clothing between characters.
+- Preserve prop ownership and handling exactly as specified. Track who owns, carries, holds, receives, or uses each prop; prevent prop duplication, unexplained disappearance, swapping, or teleportation. Keep hands and object interactions physically coherent.
 - For start and final frames, preserve their distinct roles and describe a coherent transition between them without changing unrelated design details.
 - Describe visible actions chronologically with physically plausible movement and continuity.
 - Specify camera framing and movement without conflicting instructions.
@@ -116,10 +121,11 @@ Rules:
       style_opening: styleOpening,
       user_authored_shot_timeline: timeline,
       audio_direction: { mode: audioMode, environmental_sound_and_effects: soundscape, music_direction: music },
-      consistency: { preserve_character_consistency: !!keepCharacters, preserve_environment_consistency: !!keepEnvironment },
+      consistency: { preserve_character_consistency: !!keepCharacters, preserve_environment_consistency: !!keepEnvironment, lock_environment_architecture_and_layout: !!lockEnvironment, lock_character_identity_and_wardrobe: !!lockWardrobe },
+      prop_ownership_and_continuity_rules: propContinuity,
       include_chronological_timeline: !!includeTimeline,
       include_negative_instructions: !!negative,
-      output_request: "Write one coherent MiniMax H3 video prompt. Include the scene summary, style opening, exact Picture-token reference guide, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only the supplied shot beats; do not fabricate events."
+      output_request: "Write one coherent MiniMax H3 video prompt. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
     };
 
     const prompt = await ollamaChat({

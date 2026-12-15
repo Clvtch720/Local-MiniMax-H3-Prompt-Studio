@@ -11,3 +11,6 @@
 @media(max-width:1100px){.project-bar{padding:12px 24px}}
 @media(max-width:850px){.top-actions{flex-wrap:wrap;justify-content:flex-end}.autosave{display:none}.project-bar{padding:10px 18px}}
 @media(max-width:520px){.project-bar{flex-wrap:wrap}.project-bar input,.project-bar select{width:100%}.shot-row{grid-template-columns:24px minmax(0,1fr) 24px}.top-actions .toolbar-btn{padding:7px}}
+
+/* v0.6 reference intelligence */
+.reference-detail{grid-column:span 1}.reference-detail .thumb-meta{display:flex;flex-direction:column;gap:9px}.reference-detail .field{font-size:9px}.reference-detail .field select{font-size:10px;padding:8px}.reference-detail .mini-textarea{min-height:55px;font-size:10px}.continuity-panel{margin-top:14px;padding:14px;border:1px solid #45405f;border-radius:9px;background:#191824}.continuity-panel h3{font-size:12px;margin:0 0 8px;color:#d5ceff}.continuity-panel .toggle-row{padding:11px 1px}

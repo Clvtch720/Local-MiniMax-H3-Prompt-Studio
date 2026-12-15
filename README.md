@@ -1,8 +1,8 @@
-# MiniMax H3 Prompt Studio v0.5
+# MiniMax H3 Prompt Studio v0.6
 
 A local-first prompt workspace for planning and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your own computer; this project does not call a cloud LLM API.
 
-## v0.5 additions
+## v0.5 workspace additions
 
 - Browser autosave for the current text/settings draft.
 - Saved project snapshots, open saved projects, JSON import, and JSON export.
@@ -56,7 +56,7 @@ The local API listens on `127.0.0.1:3001` and connects to Ollama at `http://127.
 
 - This is a prompt-writing workspace, not a MiniMax video renderer. It does not submit jobs to a hosted MiniMax service.
 - Local usage has no per-prompt cloud API charge, but is still limited by your hardware, memory, time, electricity, and model licenses/terms.
-- Picture tokens are assigned in upload order across the start image, reference images, and final image. Removing an image can change the visible numbering on the next generation.
+- Picture tokens are assigned from a monotonic upload sequence across the start image, reference images, and final image. Removing an image does not renumber other images in the active upload session; a fresh browser session or re-upload assigns new tokens.
 - The generated prompt is model output. Review the timeline and reference mapping before using it.
 
 ## Build
@@ -70,5 +70,17 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v0.5"
+git commit -m "MiniMax H3 Prompt Studio v0.6"
 ```
+
+
+## v0.6 — Reference Intelligence
+
+- Assign a specific control role to each reference image (identity, wardrobe, environment layout, prop design, lighting, composition, or general reference).
+- Add per-image relationship notes so the local vision and text models know exactly what each image governs.
+- Toggle environment architecture/layout locking and character identity/wardrobe locking.
+- Define prop ownership and continuity rules (who carries, holds, receives, or uses each object).
+- Picture tokens are assigned from a monotonic upload sequence and do not renumber when another image is removed during the current project session.
+- All reference analysis and prompt writing remain local through Ollama.
+
+**Image persistence note:** Uploaded image files are still not embedded in browser autosave or JSON project exports. Re-add them after reloading or importing a project. Token stability applies to the active upload session; a fresh session assigns new tokens.
