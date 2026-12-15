@@ -15,6 +15,13 @@ const categories = [
   { key: "other", label: "Other references", icon: FileImage, hint: "Style, composition, details" },
 ];
 
+
+const IMAGE_DB = "mh3-image-store";
+function openImageDb() { return new Promise((resolve, reject) => { const req = indexedDB.open(IMAGE_DB, 1); req.onupgradeneeded = () => req.result.createObjectStore("bundles"); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
+async function saveImageBundle(key, assets) { const db = await openImageDb(); const records = await Promise.all(assets.map(async (a) => ({ ...a, file: undefined, url: undefined, dataUrl: await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(a.file); }) }))); await new Promise((resolve, reject) => { const tx = db.transaction("bundles", "readwrite"); tx.objectStore("bundles").put(records, key); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }); db.close(); }
+async function readImageBundle(key) { const db = await openImageDb(); const value = await new Promise((resolve, reject) => { const tx = db.transaction("bundles", "readonly"); const req = tx.objectStore("bundles").get(key); req.onsuccess = () => resolve(req.result || []); req.onerror = () => reject(req.error); }); db.close(); return value.map((a) => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const raw = atob(body); const bytes = Uint8Array.from(raw, c => c.charCodeAt(0)); const file = new File([bytes], a.name, { type: mime }); return { ...a, file, url: URL.createObjectURL(file) }; }); }
+function assetToDataUrl(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(file); }); }
+
 function makeId(index) {
   return `<Picture${index + 1}>`;
 }
@@ -108,6 +115,8 @@ export default function App() {
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
+  const [promptHistory, setPromptHistory] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-prompt-history") || "[]"); } catch { return []; } });
+  const [templateChoice, setTemplateChoice] = useState("custom");
   const [timeline, setTimeline] = useState([
     { id: 1, start: 0, end: 2, action: "Establish the reception hall and show the guests in their positions.", cameraAngle: "Eye-level", framing: "Wide establishing shot", cameraMove: "Slow push-in", screenDirection: "Establish geography; preserve screen direction", blocking: "Guests remain in their established positions.", transition: "Cut", dialogue: "" },
     { id: 2, start: 2, end: 4, action: "The aristocratic man enters with his attendant carrying the jade box.", cameraAngle: "Eye-level", framing: "Wide shot", cameraMove: "Gentle tracking", screenDirection: "Enter from the established entrance; maintain travel direction", blocking: "Attendant follows behind the man, carrying the box with both hands.", transition: "Cut", dialogue: "" },
@@ -134,9 +143,8 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  React.useEffect(() => {
-    try { localStorage.setItem("mh3-saved-projects", JSON.stringify(savedProjects)); } catch { /* browser storage may be full */ }
-  }, [savedProjects]);
+  React.useEffect(() => { try { localStorage.setItem("mh3-saved-projects", JSON.stringify(savedProjects)); } catch { /* browser storage may be full */ } }, [savedProjects]);
+  React.useEffect(() => { try { localStorage.setItem("mh3-prompt-history", JSON.stringify(promptHistory.slice(0, 40))); } catch { /* history is optional */ } }, [promptHistory]);
 
   React.useEffect(() => {
     if (!hydrated.current) return;
@@ -156,6 +164,13 @@ export default function App() {
         setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || "");
       }
     } catch { /* ignore an invalid local draft */ }
+    readImageBundle("current").then((assets) => {
+      if (!assets.length) return;
+      const start = assets.find(a => a.role === "start") || null;
+      const final = assets.find(a => a.role === "final") || null;
+      setStartImage(start); setFinalImage(final); setReferences(assets.filter(a => a.role === "reference"));
+      uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1));
+    }).catch(() => {});
     hydrated.current = true;
   }, []);
 
@@ -165,23 +180,27 @@ export default function App() {
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
     setSavedProjects((old) => [item, ...old.filter((p) => p.projectName !== projectName)].slice(0, 100));
+    saveImageBundle(`project:${item.id}`, allImages).catch(() => setGenerationError("Project text saved, but its image bundle could not be stored."));
   }
   function duplicateProject() {
     setProjectName(`${projectName} (copy)`);
     const item = { ...projectSnapshot(), projectName: `${projectName} (copy)`, id: `p-${Date.now()}` };
     setSavedProjects((old) => [item, ...old].slice(0, 100));
+    saveImageBundle(`project:${item.id}`, allImages).catch(() => setGenerationError("Project duplicated, but its image bundle could not be copied."));
   }
-  function loadProject(item) {
+  async function loadProject(item) {
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
     setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
-    setStartImage(null); setFinalImage(null); setReferences([]); setImageAnalysis([]);
+    setImageAnalysis([]);
+    try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); }
   }
-  function exportProject() {
-    const blob = new Blob([JSON.stringify(projectSnapshot(), null, 2)], { type: "application/json" });
+  async function exportProject() {
+    const imageRecords = await Promise.all(allImages.map(async (a) => ({ name: a.name, sequence: a.sequence, id: a.id, category: a.category, role: a.role, referenceRole: a.referenceRole, usageNotes: a.usageNotes, dataUrl: await assetToDataUrl(a.file) })));
+    const blob = new Blob([JSON.stringify({ ...projectSnapshot(), images: imageRecords }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${(projectName || "minimax-prompt").replace(/[^a-z0-9-_]+/gi, "-")}.json`; a.click(); URL.revokeObjectURL(url);
   }
   function importProject(file) {
-    if (!file) return; const reader = new FileReader(); reader.onload = () => { try { loadProject(JSON.parse(String(reader.result))); } catch { setGenerationError("That project file is not valid JSON."); } }; reader.readAsText(file);
+    if (!file) return; const reader = new FileReader(); reader.onload = async () => { try { const item = JSON.parse(String(reader.result)); await loadProject(item); if (Array.isArray(item.images)) { const records = item.images.map(a => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0)); const f = new File([bytes], a.name, { type: mime }); return { ...a, file: f }; }); await saveImageBundle("current", records); const assets = await readImageBundle("current"); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); } } catch { setGenerationError("That project file is invalid or its images could not be restored."); } }; reader.readAsText(file);
   }
   function updateTimeline(id, key, value) { setTimeline((old) => old.map((shot) => shot.id === id ? { ...shot, [key]: value } : shot)); }
   function addShot() { const last = timeline[timeline.length - 1]; const start = last ? Number(last.end) : 0; setTimeline((old) => [...old, { id: Date.now(), start, end: Math.min(duration, start + 2), action: "Describe the next visible action.", cameraAngle: "Eye-level", framing: "Choose for the action", cameraMove: "Static", screenDirection: "Maintain established screen direction", blocking: "Describe character positions and movement paths.", transition: "Cut", dialogue: "" }]); }
@@ -195,6 +214,8 @@ export default function App() {
     ].sort((a, b) => a.sequence - b.sequence);
     return ordered;
   }, [startImage, finalImage, references]);
+
+  React.useEffect(() => { if (!hydrated.current) return; saveImageBundle("current", allImages).catch(() => setAutoSaved(false)); }, [allImages]);
 
   const findId = (asset) => allImages.find((item) => item.uid === asset?.uid)?.id;
   const qualityReport = useMemo(() => inspectPromptQuality({ timeline, duration, images: allImages, characterMap, propMap }), [timeline, duration, allImages, characterMap, propMap]);
@@ -268,6 +289,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Local prompt generation failed.");
       setGenerated(data.prompt);
+      setPromptHistory(old => [{ id: `h-${Date.now()}`, projectName, prompt: data.prompt, createdAt: new Date().toISOString(), model }, ...old].slice(0, 40));
       setImageAnalysis(data.imageDescriptions || []);
     } catch (error) {
       setGenerationError(error.message || "Could not generate prompt locally.");
@@ -314,12 +336,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v0.8</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v1.0</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
-        <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">Soon</span></div>
+        <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Shot Director · v0.8</div>
+        <div className="sidebar-bottom">Production Studio · v1.0</div>
       </aside>
 
       <main className="main">
@@ -329,6 +351,7 @@ export default function App() {
           <section className="editor">
             <div className="section-card">
               <div className="section-title"><span className="step">01</span><div><h2>Scenario</h2><p>Describe what happens in your video.</p></div></div>
+              <label className="field template-picker"><span>Quick scene template</span><select value={templateChoice} onChange={(e) => { const v=e.target.value; setTemplateChoice(v); const templates={ establishing:{scenario:"Create an opening establishing shot that clearly introduces the location, spatial layout, time of day, atmosphere, and positions of all visible characters. Do not introduce unrequested events.",styleOpening:"Cinematic establishing shot, clear spatial geography, controlled camera movement, natural atmospheric detail."}, dialogue:{scenario:"Create a restrained dialogue scene between the named characters. Preserve their screen positions, eyelines, speaking turns, and exact user-provided dialogue. Do not invent lines.",styleOpening:"Cinematic dialogue coverage, natural performances, consistent eyelines, controlled shot-reverse-shot continuity."}, entrance:{scenario:"Show the specified character entering the established environment, moving along a clearly defined path while other characters react naturally without changing their positions.",styleOpening:"Cinematic character entrance, deliberate blocking, clear screen direction, consistent environment and identity."}, action:{scenario:"Create a physically believable action sequence with clear cause and effect, readable character positions, continuous prop ownership, and no unrequested choreography.",styleOpening:"Grounded cinematic action, readable spatial geography, physically plausible movement, coherent continuity."}, reaction:{scenario:"Show the specified characters reacting to the described event through restrained facial expressions, gaze shifts, and body language. Preserve seating and spatial positions.",styleOpening:"Cinematic reaction coverage, subtle performances, precise eyelines, natural facial expressions."}}; if(templates[v]){setScenario(templates[v].scenario);setStyleOpening(templates[v].styleOpening);} }}><option value="custom">Custom scenario</option><option value="establishing">Establishing shot</option><option value="dialogue">Dialogue scene</option><option value="entrance">Character entrance</option><option value="action">Action sequence</option><option value="reaction">Reaction shot</option></select></label>
               <textarea className="scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="Describe the scene, characters, actions, and what should happen..."/>
               <div className="field-foot"><span>Be specific about who does what, where, and in what order.</span><span>{scenario.length} characters</span></div>
             </div>
@@ -451,6 +474,7 @@ export default function App() {
                 <div className="empty-output"><div className="empty-icon"><Sparkles size={24}/></div><b>Your prompt will appear here</b><p>Enter your scenario, add any optional reference images, choose your video settings, then generate.</p></div>
               )}
             </div>
+            <div className="summary-card history-card"><h3><Clock3 size={15}/> Prompt history <span className="history-count">{promptHistory.length}</span></h3>{promptHistory.length ? promptHistory.slice(0,8).map(item=><div className="history-item" key={item.id}><div><b>{item.projectName || "Untitled project"}</b><small>{new Date(item.createdAt).toLocaleString()} · {item.model}</small></div><button className="toolbar-btn" onClick={()=>setGenerated(item.prompt)}>Restore</button></div>) : <p className="model-hint">Generated prompt versions will appear here.</p>}</div>
             <div className="summary-card local-ai-card">
               <h3><WandSparkles size={15}/> Local AI engine</h3>
               <div className={`connection-state ${localStatus.ok ? "connected" : "disconnected"}`}>
