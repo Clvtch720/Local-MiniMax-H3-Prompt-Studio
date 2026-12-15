@@ -105,8 +105,11 @@ Rules:
 - Follow the structured prop ownership map. Each named prop must match its assigned reference and owner/handler; preserve its handling rules and physical possession across shots. Never duplicate, swap, teleport, or silently transfer a prop.
 - For start and final frames, preserve their distinct roles and describe a coherent transition between them without changing unrelated design details.
 - Describe visible actions chronologically with physically plausible movement and continuity.
-- Specify camera framing and movement without conflicting instructions.
-- Preserve faces, clothing, props, environment layout, lighting, and screen direction when requested.
+- Treat each timeline entry as a complete shot-direction record. Respect its camera angle, framing/shot size, camera movement, screen direction/axis, character blocking, transition, and optional dialogue fields.
+- Keep screen direction and the 180-degree axis consistent across adjacent shots unless the user explicitly directs a motivated axis change. Do not reverse travel direction or swap left/right character positions accidentally.
+- Blocking must preserve character positions, entrances/exits, spacing, gaze, movement paths, and prop possession. Do not add unrequested choreography.
+- Treat dialogue as exact user-authored text. Do not invent dialogue; if the field is empty, do not add speech. Preserve any supplied speaker and timing notes.
+- Make transitions between shots coherent. Do not describe a cut and a continuous take for the same boundary.
 - If timeline is enabled, use the user-authored shot timeline in its exact chronological order. Preserve its intended actions and time ranges; flag no new events. Ensure timing fits the requested duration.
 - Use the supplied scene summary and style opening as the prompt foundation, without contradicting the scenario.
 - Include the supplied audio mode, environmental sound effects, and music direction as separate audio guidance. Do not invent dialogue.
@@ -128,7 +131,7 @@ Rules:
       prop_ownership_and_continuity_rules: propContinuity,
       include_chronological_timeline: !!includeTimeline,
       include_negative_instructions: !!negative,
-      output_request: "Write one coherent MiniMax H3 video prompt. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, named character-to-reference assignments, prop-to-owner assignments, per-shot scene/continuity assignments, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
+      output_request: "Write one coherent MiniMax H3 video prompt. Include a precise Picture-token reference guide with each token's assigned control and relationship notes, named character-to-reference assignments, prop-to-owner assignments, per-shot scene/continuity assignments, shot-specific camera angle and framing, camera movement, screen direction/axis, character blocking and movement paths, transitions, exact optional dialogue and timing, explicit continuity locks, prop ownership rules, chronological shot timeline, camera/action continuity, and separate audio/music directions. Use only supplied shot beats; do not fabricate events."
     };
 
     const prompt = await ollamaChat({

@@ -26,3 +26,9 @@
 .relation-row .remove-shot { position:absolute; right:0; top:8px; }
 .prop-heading { margin-top:22px; }
 @media (max-width: 700px) { .relation-row { grid-template-columns:1fr; padding-right:28px; } .relation-row .field:nth-last-of-type(1) { grid-column:auto; } .builder-heading { align-items:flex-start; flex-direction:column; } }
+
+.shot-director-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; padding-top:2px; }
+.shot-director-grid .field { min-width:0; }
+.shot-director-grid .field select { width:100%; background:#101117; border:1px solid #343541; border-radius:8px; color:#e4e4eb; padding:9px 10px; font-size:11px; }
+.shot-director-grid .full-span { grid-column:1 / -1; }
+@media(max-width:520px){.shot-director-grid{grid-template-columns:1fr}.shot-director-grid .full-span{grid-column:auto}}
