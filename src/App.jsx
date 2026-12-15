@@ -19,6 +19,10 @@ function makeId(index) {
   return `<Picture${index + 1}>`;
 }
 
+const roleOptions = ["Identity and face", "Wardrobe and accessories", "Environment architecture and layout", "Prop design and appearance", "Lighting and color", "Composition and camera", "General visual reference"];
+function defaultReferenceRole(category) {
+  return category === "character" ? "Identity and face" : category === "environment" ? "Environment architecture and layout" : category === "prop" ? "Prop design and appearance" : "General visual reference";
+}
 function fileToAsset(file, category, role = "reference", sequence = 0) {
   return {
     uid: `${file.name}-${file.lastModified}-${Math.random().toString(16).slice(2)}`,
@@ -29,6 +33,8 @@ function fileToAsset(file, category, role = "reference", sequence = 0) {
     id: makeId(sequence),
     category,
     role,
+    referenceRole: role === "reference" ? defaultReferenceRole(category) : (role === "start" ? "Exact opening composition" : "Target ending composition"),
+    usageNotes: "",
   };
 }
 
@@ -46,6 +52,9 @@ export default function App() {
   const [includeTimeline, setIncludeTimeline] = useState(true);
   const [keepCharacters, setKeepCharacters] = useState(true);
   const [keepEnvironment, setKeepEnvironment] = useState(true);
+  const [lockEnvironment, setLockEnvironment] = useState(true);
+  const [lockWardrobe, setLockWardrobe] = useState(true);
+  const [propContinuity, setPropContinuity] = useState("Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots.");
   const [negative, setNegative] = useState(true);
   const [generated, setGenerated] = useState("");
   const [copied, setCopied] = useState(false);
@@ -89,9 +98,9 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated };
+    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated };
     try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated]);
 
   React.useEffect(() => {
     try {
@@ -100,7 +109,7 @@ export default function App() {
         setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario);
         setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
-        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setNegative(d.negative ?? true);
+        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); setNegative(d.negative ?? true);
         if (Array.isArray(d.timeline)) setTimeline(d.timeline); setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
         setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || "");
       }
@@ -109,7 +118,7 @@ export default function App() {
   }, []);
 
   function projectSnapshot() {
-    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, updatedAt: new Date().toISOString() };
+    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -122,7 +131,7 @@ export default function App() {
   }
   function loadProject(item) {
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
-    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || "");
     setStartImage(null); setFinalImage(null); setReferences([]); setImageAnalysis([]);
   }
   function exportProject() {
@@ -163,6 +172,9 @@ export default function App() {
   function removeReference(uid) {
     setReferences((old) => old.filter((item) => item.uid !== uid));
   }
+  function updateReference(uid, key, value) {
+    setReferences((old) => old.map((item) => item.uid === uid ? { ...item, [key]: value } : item));
+  }
 
   async function imageToBase64(file) {
     // Resize locally before sending to the local Ollama server.
@@ -197,12 +209,13 @@ export default function App() {
       scenario, duration, aspect, resolution, style, camera, motion, model, visionModel,
       images: await Promise.all(allImages.map(async (image) => ({
         id: image.id, name: image.name, category: image.category, role: image.slot,
+        referenceRole: image.referenceRole, usageNotes: image.usageNotes, sequence: image.sequence,
         base64: await imageToBase64(image.file)
       }))),
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
-      keepCharacters, keepEnvironment, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music
+      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music
     };
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -305,13 +318,19 @@ export default function App() {
                     <label className="add-reference"><Upload size={16}/><span>Add images</span><input type="file" accept="image/*" multiple onChange={(e) => {uploadReferences(e.target.files,key); e.target.value="";}}/></label>
                     <div className="thumb-grid">
                       {references.filter((r) => r.category === key).map((r) => (
-                        <div className="thumb" key={r.uid}><img src={r.url} alt={r.name}/><div className="thumb-meta"><b>{findId(r)}</b><small>{r.name}</small></div><button aria-label="Remove reference" onClick={() => removeReference(r.uid)}><X size={13}/></button></div>
+                        <div className="thumb reference-detail" key={r.uid}><img src={r.url} alt={r.name}/><div className="thumb-meta"><b>{findId(r)} · {r.name}</b><label className="field"><span>Reference controls</span><select value={r.referenceRole} onChange={e=>updateReference(r.uid,"referenceRole",e.target.value)}>{roleOptions.map(option=><option key={option}>{option}</option>)}</select></label><label className="field"><span>Relationship / usage notes</span><textarea className="mini-textarea" value={r.usageNotes} onChange={e=>updateReference(r.uid,"usageNotes",e.target.value)} placeholder="e.g. ENV-01 is the only architecture reference; preserve its aisle and furniture layout." /></label></div><button aria-label="Remove reference" onClick={() => removeReference(r.uid)}><X size={13}/></button></div>
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
-              <p className="hint"><span className="info-dot">i</span> IDs are assigned automatically as <code>&lt;Picture1&gt;</code>, <code>&lt;Picture2&gt;</code>, etc. The generated prompt uses the current upload order.</p>
+              <p className="hint"><span className="info-dot">i</span> Each image receives a stable <code>&lt;PictureN&gt;</code> token when uploaded. Removing an image does not renumber the remaining images during the current project session. Re-adding or reloading images creates a new session of image uploads.</p>
+              <div className="continuity-panel">
+                <h3>Reference continuity locks</h3>
+                <Toggle label="Lock environment architecture and layout" detail="Treat designated environment references as authoritative for structure, furniture, aisle, and spatial arrangement." checked={lockEnvironment} onChange={setLockEnvironment}/>
+                <Toggle label="Lock character identity and wardrobe" detail="Keep faces, hair, clothing, accessories, and character appearance consistent." checked={lockWardrobe} onChange={setLockWardrobe}/>
+                <label className="field spaced"><span>Prop ownership and continuity rules</span><textarea className="mini-textarea" value={propContinuity} onChange={e=>setPropContinuity(e.target.value)} placeholder="State who owns, carries, holds, or uses each important prop."/></label>
+              </div>
             </div>
 
             <div className="section-card">
