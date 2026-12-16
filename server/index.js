@@ -97,6 +97,51 @@ Use IDs as integers starting at 1. Output no extra keys outside this structure.`
   }
 });
 
+app.post("/api/breakdown-script", async (req, res) => {
+  const { script, model } = req.body || {};
+  const source = String(script || "").trim();
+  if (!source) return res.status(400).json({ error: "Paste a screenplay or story outline first." });
+  if (source.length > 30000) return res.status(413).json({ error: "Script is too long. Please keep it under 30,000 characters or split it into episodes." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const system = `You are a screenplay analyst and script supervisor. Break the user's supplied screenplay or story outline into a chronological, editable scene list. Return ONLY valid JSON with this exact shape: {"scenes":[{"title":"...","description":"...","location":"...","time":"...","duration":8,"costumes":"...","props":"...","transition":"..."}]}.
+Rules:
+- Preserve the source story, its order, named characters, actions, relationships, dialogue meaning, and established locations. Do not add plot events, characters, props, or dialogue.
+- Create a new scene only when the location, time, dramatic beat, or continuous action meaningfully changes. Do not split every sentence into a scene.
+- Keep descriptions concrete and filmable. Include the scene's opening situation, essential visible action, emotional beat when explicit, and ending state.
+- Use concise titles. Location and time must be "Unspecified" if the source does not establish them; do not guess.
+- Duration is an estimate in seconds, integer 5–90, based on action density; use 8 when uncertain.
+- Costume and prop notes must preserve known facts only. If no change is specified, explicitly say to preserve established continuity. Never invent a wardrobe or prop change.
+- Transition should describe only a supported transition; otherwise use "Cut; preserve chronological continuity."
+- Return between 1 and 30 scenes. If the source is very long, prioritize a faithful high-level breakdown rather than truncating the ending.
+- Do not include markdown, commentary, or keys other than scenes.`;
+  try {
+    const raw = await ollamaChat({
+      model: selectedModel,
+      messages: [{ role: "system", content: system }, { role: "user", content: source }],
+      options: { temperature: 0.2 }, keep_alive: "5m", format: "json"
+    });
+    let parsed;
+    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model did not return valid scene JSON. Try again or use a model with stronger instruction following."); }
+    if (!Array.isArray(parsed.scenes) || !parsed.scenes.length) throw new Error("The model returned no scenes. Add more story detail and retry.");
+    const scenes = parsed.scenes.slice(0, 30).map((scene, index) => ({
+      title: String(scene.title || `Scene ${index + 1}`).slice(0, 160),
+      description: String(scene.description || "").slice(0, 5000),
+      location: String(scene.location || "Unspecified").slice(0, 240),
+      time: String(scene.time || "Unspecified").slice(0, 120),
+      duration: Math.min(90, Math.max(5, Math.round(Number(scene.duration) || 8))),
+      costumes: String(scene.costumes || "Preserve established character identities and wardrobe; no change specified.").slice(0, 1200),
+      props: String(scene.props || "Preserve established prop ownership and physical state; no change specified.").slice(0, 1200),
+      transition: String(scene.transition || "Cut; preserve chronological continuity.").slice(0, 600)
+    }));
+    if (scenes.some(scene => !scene.description.trim())) throw new Error("At least one drafted scene has no description. Try again.");
+    res.json({ scenes, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Local script breakdown failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/story-bible", async (req, res) => {
   const { model, scenario, current = {} } = req.body || {};
   if (!String(scenario || "").trim()) return res.status(400).json({ error: "Enter a scenario before building the Story Bible." });
