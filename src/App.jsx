@@ -241,6 +241,9 @@ export default function App() {
   const [shotIntelligenceBusy, setShotIntelligenceBusy] = useState(false);
   const [shotIntelligence, setShotIntelligence] = useState(null);
   const [shotIntelligenceStatus, setShotIntelligenceStatus] = useState("");
+  const [shotRepairBusy, setShotRepairBusy] = useState(false);
+  const [shotRepairProposal, setShotRepairProposal] = useState(null);
+  const [shotRepairStatus, setShotRepairStatus] = useState("");
 
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
@@ -462,6 +465,30 @@ export default function App() {
     } catch (error) {
       setIdentityAuditStatus(error.message || "Could not complete the visual identity audit.");
     } finally { setIdentityAuditing(false); }
+  }
+
+  async function proposeShotRepairs() {
+    if (!timeline.length) { setShotRepairStatus("Add at least one shot before requesting repairs."); return; }
+    if (!localStatus.ok) { setShotRepairStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    setShotRepairBusy(true); setShotRepairProposal(null); setShotRepairStatus("Preparing minimal continuity-safe repair suggestions with local Ollama…");
+    try {
+      const response = await fetch("/api/repair-shot-sequence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, duration, scenes, shots: timeline, characterMap, propMap, storyBible, spatialMap, findings: shotIntelligence?.findings || [] }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Shot repair proposal failed.");
+      setShotRepairProposal(data.proposal || { repairs: [], summary: "No proposal returned.", unresolved: [] });
+      setShotRepairStatus(`Repair proposal ready · ${data.proposal?.repairs?.length || 0} shot${(data.proposal?.repairs?.length || 0) === 1 ? "" : "s"} affected. Nothing has changed yet.`);
+    } catch (error) { setShotRepairStatus(error.message || "Could not prepare shot repairs."); }
+    finally { setShotRepairBusy(false); }
+  }
+
+  function applyShotRepairProposal() {
+    if (!shotRepairProposal?.repairs?.length) return;
+    const repairMap = new Map(shotRepairProposal.repairs.map(item => [String(item.id), item.changes]));
+    setTimeline(old => old.map(shot => repairMap.has(String(shot.id)) ? { ...shot, ...repairMap.get(String(shot.id)) } : shot));
+    setApprovedShotFingerprint(""); setGenerated(""); setGeneratedPromptFingerprint(""); setGeneratedPromptMode("draft");
+    setShotIntelligence(null); setShotRepairProposal(null);
+    setWorkflowStatus("Shot sequence changed by accepted AI repair. Previous approval and timeline prompt were invalidated; review and approve the repaired sequence again.");
+    setShotRepairStatus("Accepted repairs applied. Review the updated shots, then run Shot Intelligence again before approval.");
   }
 
   async function runShotIntelligence() {
@@ -1091,10 +1118,12 @@ export default function App() {
               <div className="storyboard-sequence"><div className="storyboard-sequence-head"><div><h3>Storyboard sequence</h3><p>Chronological visual overview of every planned shot.</p></div><div className="production-export-actions"><button className="subtle-action" onClick={exportStoryboard}><Download size={14}/> Export HTML</button><button className="subtle-action" onClick={exportStoryboardPng}><ImagePlus size={14}/> Export PNG contact sheet</button><button className="subtle-action" onClick={exportProductionDossier}><Package size={14}/> Export production dossier</button><button className="subtle-action" onClick={exportShotListCsv}><ListOrdered size={14}/> Export shot-list CSV</button></div></div><div className="storyboard-grid">{[...timeline].sort((a,b)=>Number(a.start)-Number(b.start)).map((shot,i)=>{const linked=allImages.find(im=>im.id===shot.storyboardReferenceId);return <article className="storyboard-card" key={shot.id}><div className="storyboard-card-meta"><b>SHOT {String(i+1).padStart(2,'0')}</b><span>{shot.start}s–{shot.end}s</span></div><StoryboardFrame shot={shot} index={i} characterMap={characterMap} compact/><strong>{shot.coverageRole||shot.framing||'Unassigned coverage'}</strong><p>{shot.action}</p>{linked&&<div className="storyboard-linked-ref"><span>{linked.id} · {linked.name}</span>{linked.url&&<img className="storyboard-card-reference" src={linked.url} alt={`Visual reference ${linked.id}: ${linked.name}`}/>}</div>}</article>})}</div></div>
               <div className="shot-intelligence-panel">
                 <div className="shot-intelligence-head">
-                  <div><span className="eyebrow">V2.9 · LOCAL AI REVIEW</span><h3><Sparkles size={15}/> Shot Intelligence</h3><p>Evaluate pacing, coverage, composition, screen direction, transitions, and continuity. The review is advisory and never edits your shots automatically.</p></div>
-                  <button className="director-button" onClick={runShotIntelligence} disabled={shotIntelligenceBusy || !timeline.length}><WandSparkles size={14}/>{shotIntelligenceBusy ? "Reviewing…" : "Analyze shot sequence"}</button>
+                  <div><span className="eyebrow">V2.9 · LOCAL AI REVIEW</span><h3><Sparkles size={15}/> Shot Intelligence</h3><p>Evaluate pacing, coverage, composition, screen direction, transitions, and continuity. AI repairs are proposed for your review; nothing changes until you accept them.</p></div>
+                  <div className="shot-intelligence-actions"><button className="director-button" onClick={runShotIntelligence} disabled={shotIntelligenceBusy || shotRepairBusy || !timeline.length}><WandSparkles size={14}/>{shotIntelligenceBusy ? "Reviewing…" : "Analyze shot sequence"}</button><button className="subtle-action" onClick={proposeShotRepairs} disabled={shotRepairBusy || shotIntelligenceBusy || !timeline.length}><RefreshCw size={14}/>{shotRepairBusy ? "Preparing repairs…" : "AI Auto-Repair shots"}</button></div>
                 </div>
                 {shotIntelligenceStatus && <p className="shot-intelligence-status">{shotIntelligenceStatus}</p>}
+                {shotRepairStatus && <p className="shot-intelligence-status">{shotRepairStatus}</p>}
+                {shotRepairProposal && <div className="shot-repair-proposal"><div className="shot-repair-proposal-head"><b>Proposed shot repairs</b><span>{shotRepairProposal.repairs?.length || 0} affected shots</span></div><p>{shotRepairProposal.summary}</p>{shotRepairProposal.repairs?.length ? shotRepairProposal.repairs.map((repair, index) => { const current = timeline.find(shot => String(shot.id) === String(repair.id)); return <article className="shot-repair-item" key={`${repair.id}-${index}`}><b>Shot {repair.shotNumber}</b><p>{repair.reason}</p>{Object.entries(repair.changes || {}).map(([field, value]) => <div className="shot-repair-diff" key={field}><span>{field}</span><small>{String(current?.[field] ?? "(empty)")}</small><strong>→</strong><small>{String(value)}</small></div>)}</article>; }) : <p>No safe changes were proposed. Your shot sequence remains unchanged.</p>}{shotRepairProposal.unresolved?.length > 0 && <div className="shot-repair-unresolved"><b>Needs your attention</b><ul>{shotRepairProposal.unresolved.map((item,index)=><li key={index}>{item}</li>)}</ul></div>}{shotRepairProposal.repairs?.length > 0 && <div className="shot-repair-actions"><button className="director-button" onClick={applyShotRepairProposal}>Accept and apply repairs</button><button className="subtle-action" onClick={() => { setShotRepairProposal(null); setShotRepairStatus("Repair proposal dismissed. Your shots were not changed."); }}>Dismiss proposal</button></div>}</div>}
                 {shotIntelligence && <div className="shot-intelligence-results">
                   <div className="shot-score"><strong>{shotIntelligence.overallScore}<small>/100</small></strong><div><b>Production-readiness score</b><p>{shotIntelligence.summary}</p></div></div>
                   {shotIntelligence.strengths?.length > 0 && <div className="shot-intel-block"><b>What is working</b><ul>{shotIntelligence.strengths.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}

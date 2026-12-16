@@ -29,3 +29,10 @@
 - Real Ollama prompt generation was not run here.
 - Actual browser UI behavior and generated prompt quality must be tested on the user's Windows computer with their selected Ollama model.
 - The prompt continuity locks reduce contradictory source context but cannot guarantee how a downstream video model renders the prompt.
+
+
+## v2.9.6 AI Shot Auto-Repair checks
+- 25 automated Node tests pass, including five shot auto-repair wiring/safety regression checks.
+- `node --check server/index.js` passes.
+- Vite/React production build was not verified because dependency installation timed out in this environment.
+- Live Ollama repair quality and browser interaction remain to be tested on the user's Windows machine.
