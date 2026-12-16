@@ -60,3 +60,7 @@
 /* v1.4 scene geography planner */
 .spatial-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 8px;padding:10px;border:1px solid var(--line,#393744);border-radius:10px;background:#15141d}.spatial-cell{min-height:58px;padding:9px;border:1px solid #454153;border-radius:7px;background:#201e2a;display:flex;flex-direction:column;gap:5px;justify-content:center;text-align:center}.spatial-cell b{font-size:10px;color:#e6e1f5}.spatial-cell small{font-size:9px;color:#a6a1b5;overflow-wrap:anywhere}.spatial-cell.axis-cell{border-color:#7869b9;background:#29243b}.spatial-card .check-line{margin-top:12px}.ledger-row label select+select{margin-top:5px}
 @media(max-width:650px){.spatial-cell{min-height:50px;padding:6px}.spatial-cell b{font-size:9px}}
+
+
+/* v1.5 cinematic coverage planner */
+.coverage-panel{margin:10px 0;padding:12px;border:1px solid #3a3652;border-radius:9px;background:#191824}.coverage-panel .ledger-heading{margin-bottom:11px}.coverage-panel .ledger-heading b{display:flex;align-items:center;gap:6px;color:#c9c1ff}.coverage-panel .ledger-heading small{display:block}.coverage-panel .field input{width:100%;background:#101117;border:1px solid #343541;border-radius:8px;color:#e4e4eb;padding:9px 10px;font-size:11px;outline:none}.coverage-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}.coverage-toolbar span{font-size:9px;color:#858795;line-height:1.4}.coverage-toolbar .subtle-action{margin-top:0}
