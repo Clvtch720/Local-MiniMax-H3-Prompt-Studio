@@ -231,9 +231,10 @@ The PNG contact sheet is rendered locally in the browser with Canvas. It is not 
 
 ## Saving, backups, and privacy
 
-- Current working text/settings are autosaved in browser localStorage.
-- Uploaded reference images are stored in browser IndexedDB.
-- Saved project snapshots are stored in localStorage; image bundles are stored in IndexedDB.
+- Current working text/settings are autosaved to browser IndexedDB. A localStorage backup is also maintained when browser quota allows.
+- Uploaded reference images and their image bundles are stored in browser IndexedDB.
+- Saved project snapshots are stored in localStorage; the active working draft uses IndexedDB to avoid the smaller localStorage quota.
+- The app waits for draft and image restoration before enabling approval-dependent actions, and shows the current save/restore status in the top bar. A failed save is surfaced instead of being silently ignored.
 - Project JSON export creates a portable backup that can include embedded image data.
 - Import restores supported project data and image assets.
 - Browser cleanup, private browsing, or profile reset can remove local data. Keep regular project JSON backups.
@@ -306,6 +307,13 @@ Check browser localStorage and IndexedDB availability. Restore from a project JS
 - A full dependency installation and browser end-to-end run must be performed on the target computer before production use. Do not infer a successful build from static checks alone.
 
 ## Version history
+
+### v2.9.4 — Browser draft persistence hardening
+
+- Moves the active autosaved project draft into IndexedDB, with a legacy localStorage read path and a best-effort localStorage backup for compatibility.
+- Waits for draft and image-bundle restoration before marking the workspace hydrated.
+- Shows saving, restored, saved, fallback, and failed-save states in the workspace header; storage errors are no longer silently hidden.
+- Adds automated checks for IndexedDB draft persistence and visible save failures.
 
 ### v2.9.3 — Workflow validation and gate hardening
 

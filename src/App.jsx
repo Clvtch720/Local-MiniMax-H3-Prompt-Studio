@@ -18,7 +18,9 @@ const categories = [
 
 
 const IMAGE_DB = "mh3-image-store";
-function openImageDb() { return new Promise((resolve, reject) => { const req = indexedDB.open(IMAGE_DB, 1); req.onupgradeneeded = () => req.result.createObjectStore("bundles"); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
+function openImageDb() { return new Promise((resolve, reject) => { const req = indexedDB.open(IMAGE_DB, 2); req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains("bundles")) db.createObjectStore("bundles"); if (!db.objectStoreNames.contains("drafts")) db.createObjectStore("drafts"); }; req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
+async function saveCurrentDraftRecord(draft) { const db = await openImageDb(); await new Promise((resolve, reject) => { const tx = db.transaction("drafts", "readwrite"); tx.objectStore("drafts").put(draft, "current"); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error("Draft save was aborted.")); }); db.close(); }
+async function readCurrentDraftRecord() { const db = await openImageDb(); const value = await new Promise((resolve, reject) => { const tx = db.transaction("drafts", "readonly"); const req = tx.objectStore("drafts").get("current"); req.onsuccess = () => resolve(req.result || null); req.onerror = () => reject(req.error); }); db.close(); return value; }
 async function saveImageBundle(key, assets) { const db = await openImageDb(); const records = await Promise.all(assets.map(async (a) => ({ ...a, file: undefined, url: undefined, dataUrl: await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(a.file); }) }))); await new Promise((resolve, reject) => { const tx = db.transaction("bundles", "readwrite"); tx.objectStore("bundles").put(records, key); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }); db.close(); }
 async function readImageBundle(key) { const db = await openImageDb(); const value = await new Promise((resolve, reject) => { const tx = db.transaction("bundles", "readonly"); const req = tx.objectStore("bundles").get(key); req.onsuccess = () => resolve(req.result || []); req.onerror = () => reject(req.error); }); db.close(); return value.map((a) => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const raw = atob(body); const bytes = Uint8Array.from(raw, c => c.charCodeAt(0)); const file = new File([bytes], a.name, { type: mime }); return { ...a, file, url: URL.createObjectURL(file) }; }); }
 function assetToDataUrl(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(file); }); }
@@ -258,6 +260,8 @@ export default function App() {
   const [soundscape, setSoundscape] = useState("Soft room ambience, subtle fabric movement, measured footsteps, quiet guest murmurs.");
   const [music, setMusic] = useState("Restrained traditional Chinese instrumental score, low in the mix; build gently as the guests notice the arrival.");
   const [autoSaved, setAutoSaved] = useState(false);
+  const [persistenceMessage, setPersistenceMessage] = useState("Restoring project…");
+  const saveRevision = useRef(0);
   const hydrated = useRef(false);
   const uploadSequence = useRef(0);
 
@@ -276,33 +280,57 @@ export default function App() {
   React.useEffect(() => { try { localStorage.setItem("mh3-prompt-history", JSON.stringify(promptHistory.slice(0, 40))); } catch { /* history is optional */ } }, [promptHistory]);
 
   React.useEffect(() => {
-    if (!hydrated.current) return;
-    const draft = { projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint };
-    try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
-
-  React.useEffect(() => {
-    try {
-      const d = JSON.parse(localStorage.getItem("mh3-current-draft") || "null");
+    let cancelled = false;
+    const restore = async () => {
+      let d = null;
+      try { d = await readCurrentDraftRecord(); } catch { /* use the legacy localStorage backup below */ }
+      if (!d) {
+        try { d = JSON.parse(localStorage.getItem("mh3-current-draft") || "null"); } catch { d = null; }
+      }
+      if (cancelled) return;
       if (d) {
-        setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario); setScriptDraft(d.scriptDraft || ""); if (Array.isArray(d.scenes) && d.scenes.length) { setScenes(d.scenes); setActiveSceneId(d.activeSceneId || d.scenes[0].id); setSceneApprovalFingerprint(d.sceneApprovalFingerprint || ""); }
+        setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario); setScriptDraft(d.scriptDraft || "");
+        if (Array.isArray(d.scenes) && d.scenes.length) { setScenes(d.scenes); setActiveSceneId(d.activeSceneId || d.scenes[0].id); setSceneApprovalFingerprint(d.sceneApprovalFingerprint || ""); }
         setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
-        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); if (d.spatialMap) setSpatialMap(d.spatialMap); setNegative(d.negative ?? true);
-        if (Array.isArray(d.timeline)) { setTimeline(d.timeline); setApprovedShotFingerprint(d.approvedShotFingerprint || ""); } setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
-        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || ""); setGeneratedPromptMode(d.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(d.generatedPromptFingerprint || ""); if (d.promptSections) setPromptSections(d.promptSections); if (d.storyBible) setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...d.storyBible });
+        setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots.");
+        if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); if (d.spatialMap) setSpatialMap(d.spatialMap); setNegative(d.negative ?? true);
+        if (Array.isArray(d.timeline)) { setTimeline(d.timeline); setApprovedShotFingerprint(d.approvedShotFingerprint || ""); }
+        setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || ""); setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || "");
+        setGenerated(d.generated || ""); setGeneratedPromptMode(d.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(d.generatedPromptFingerprint || ""); if (d.promptSections) setPromptSections(d.promptSections);
+        if (d.storyBible) setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...d.storyBible });
       }
-    } catch { /* ignore an invalid local draft */ }
-    readImageBundle("current").then((assets) => {
-      if (assets.length) {
-        const start = assets.find(a => a.role === "start") || null;
-        const final = assets.find(a => a.role === "final") || null;
-        setStartImage(start); setFinalImage(final); setReferences(assets.filter(a => a.role === "reference"));
-        uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1));
+      try {
+        const assets = await readImageBundle("current");
+        if (!cancelled && assets.length) {
+          setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference"));
+          uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1));
+        }
+      } catch { /* missing image storage does not prevent restoring text */ }
+      if (!cancelled) {
+        setImageBundleReady(true); hydrated.current = true;
+        setPersistenceMessage(d ? "Project restored from this browser." : "New project — changes will autosave in this browser.");
       }
-    }).catch(() => {}).finally(() => setImageBundleReady(true));
-    hydrated.current = true;
+    };
+    restore();
+    return () => { cancelled = true; };
   }, []);
+
+  React.useEffect(() => {
+    if (!hydrated.current) return;
+    const draft = { projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint, savedAt: new Date().toISOString() };
+    const revision = ++saveRevision.current;
+    setPersistenceMessage("Saving project…");
+    saveCurrentDraftRecord(draft).then(() => {
+      if (revision !== saveRevision.current) return;
+      try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); } catch { /* IndexedDB is the primary store; backup may exceed localStorage quota */ }
+      setAutoSaved(true); setPersistenceMessage(`Saved in this browser · ${new Date().toLocaleTimeString()}`);
+    }).catch((error) => {
+      if (revision !== saveRevision.current) return;
+      try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); setPersistenceMessage("Saved using browser backup storage."); }
+      catch { setAutoSaved(false); setPersistenceMessage(`Save failed: ${error?.message || "browser storage unavailable"}. Export a project JSON backup.`); }
+    });
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
 
   function projectSnapshot() {
     return { version: 2.6, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, updatedAt: new Date().toISOString() };
@@ -882,16 +910,16 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.3</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.4</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.9.1</div>
+        <div className="sidebar-bottom">Production Studio · v2.9.4</div>
       </aside>
 
       <main className="main">
-        <header className="topbar"><div><span className="eyebrow">VIDEO PROMPT WORKSPACE</span><h1>MiniMax H3 Film Director</h1><p>Build connected scenes. Preserve continuity. Direct the whole film.</p></div><div className="top-actions"><span className="autosave">{autoSaved ? "● Draft autosaved" : "Draft not saved"}</span><button className="toolbar-btn" onClick={saveProject}><Save size={14}/> Save</button><button className="toolbar-btn" onClick={duplicateProject}><CopyPlus size={14}/> Duplicate</button><button className="toolbar-btn" onClick={exportProject}><Download size={14}/> Export</button><label className="toolbar-btn import-btn"><FolderOpen size={14}/> Import<input type="file" accept="application/json,.json" onChange={(e)=>{importProject(e.target.files?.[0]);e.target.value="";}}/></label></div></header>
+        <header className="topbar"><div><span className="eyebrow">VIDEO PROMPT WORKSPACE</span><h1>MiniMax H3 Film Director</h1><p>Build connected scenes. Preserve continuity. Direct the whole film.</p></div><div className="top-actions"><span className="autosave" title={persistenceMessage}>{autoSaved ? "● Draft autosaved" : persistenceMessage}</span><button className="toolbar-btn" onClick={saveProject}><Save size={14}/> Save</button><button className="toolbar-btn" onClick={duplicateProject}><CopyPlus size={14}/> Duplicate</button><button className="toolbar-btn" onClick={exportProject}><Download size={14}/> Export</button><label className="toolbar-btn import-btn"><FolderOpen size={14}/> Import<input type="file" accept="application/json,.json" onChange={(e)=>{importProject(e.target.files?.[0]);e.target.value="";}}/></label></div></header>
         <div className="project-bar"><input aria-label="Project name" value={projectName} onChange={(e)=>setProjectName(e.target.value)} /><select aria-label="Saved projects" defaultValue="" onChange={(e)=>{const p=savedProjects.find(x=>x.id===e.target.value);if(p)loadProject(p);e.target.value="";}}><option value="">Open saved project…</option>{savedProjects.map(p=><option key={p.id} value={p.id}>{p.projectName}</option>)}</select><span>{savedProjects.length} saved</span></div>
         <div className="workspace">
           <section className="editor">
