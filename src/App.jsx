@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { createSceneFingerprint, isSceneBreakdownConfirmed, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
+import { buildPromptContinuityContext } from "./prompt-continuity.js";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
   ChevronDown, Clapperboard, Users, Building2, Package, Camera,
@@ -850,6 +851,9 @@ export default function App() {
       startImageId: findId(startImage),
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
+      scenes: scenes.map((scene, index) => ({ order: index + 1, title: scene.title, description: scene.description, location: scene.location, time: scene.time, props: scene.props, transition: scene.transition })),
+      activeSceneId,
+      prompt_continuity_context: buildPromptContinuityContext({ scenario, scenes, timeline, spatialMap, activeSceneId, summaryText, styleOpening }),
       camera_coverage_plan: timeline.map((shot, index) => ({ shot_number: index + 1, coverage_role: shot.coverageRole || "Not specified", camera_axis_side: shot.cameraAxisSide || "Not specified", visible_characters: shot.visibleCharacters || "Not specified", focus_subject: shot.focusSubject || "Not specified", eyeline_target: shot.eyelineTarget || "Not specified", reverse_shot_partner_id: shot.reversePairId || null })),
       keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, qualityReport, referenceConflicts, promptSections, storyBible
     };

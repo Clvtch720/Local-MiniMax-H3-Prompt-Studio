@@ -67,3 +67,12 @@ test('autosave failures are visible instead of silently swallowed', () => {
   assert.match(app, /Save failed:/);
   assert.match(app, /title=\{persistenceMessage\}/);
 });
+
+
+test('prompt generation sends authored scenes and appends mandatory continuity locks', () => {
+  assert.match(app, /prompt_continuity_context:\s*buildPromptContinuityContext/);
+  const server = fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
+  assert.match(server, /Mandatory Story & Environment Continuity Locks/);
+  assert.match(server, /authored_scene_actions_that_must_not_be_lost/);
+  assert.match(server, /scene_environment_locks/);
+});
