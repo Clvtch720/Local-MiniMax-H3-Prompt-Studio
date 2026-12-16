@@ -4,15 +4,15 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
 
-test('autonomous optimizer runs a bounded analyze-repair loop with five repair cycles', () => {
-  assert.match(app, /const maxCycles = 5/);
+test('autonomous optimizer runs a bounded analyze-repair loop with eight repair cycles', () => {
+  assert.match(app, /const maxCycles = 8/);
   assert.match(app, /for \(let cycle = 0; cycle <= maxCycles; cycle \+= 1\)/);
   assert.match(app, /\/api\/shot-intelligence/);
   assert.match(app, /\/api\/repair-shot-sequence/);
 });
 
 test('optimizer stops on target score, no safe repairs, repeated result, or cycle limit', () => {
-  assert.match(app, /Number\(report\.overallScore\) > 95/);
+  assert.match(app, /Number\(report\.overallScore\) > 95 && report\.approvalEligible === true/);
   assert.match(app, /if \(!repairs\.length\)/);
   assert.match(app, /seen\.has\(signature\)/);
   assert.match(app, /cycle === maxCycles/);

@@ -389,3 +389,10 @@ The Shot Intelligence panel now includes **Auto Analyze & Repair**. It analyzes 
 The panel shows optimization history and the stop reason. A score above 95 does not auto-approve or lock anything: the user must review the final sequence and explicitly choose **Approve & lock shot sequence**. Approval eligibility is tied to the exact shot fingerprint produced by the successful automatic optimization; editing shots or other protected production data invalidates that eligibility. The optimizer cannot run while the sequence is locked.
 
 **Scoring note:** the readiness score is an assessment returned by the configured local model, not an objective guarantee of production quality. Always review the shots and source story before approval.
+
+### v2.9.8 — Readiness scoring and optimization reliability
+- Uses a transparent rule-weighted production-readiness score rather than trusting a model-generated score alone. The model's score is displayed separately as an advisory AI opinion.
+- Deducts points for unresolved AI findings, missing shot fields, invalid time ranges, and timeline gaps/overlaps.
+- Requires a score strictly above 95, no remaining structural checks, and no medium/high findings before approval can be enabled.
+- Supplies the confirmed scene breakdown to Shot Intelligence and expands autonomous optimization to eight repair cycles.
+- Shows remaining structural checks and their point deductions in the Shot Intelligence panel.
