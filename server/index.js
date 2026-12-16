@@ -97,6 +97,55 @@ Use IDs as integers starting at 1. Output no extra keys outside this structure.`
   }
 });
 
+app.post("/api/revise-plan", async (req, res) => {
+  const { instruction, model, scenario, current } = req.body || {};
+  if (!String(instruction || "").trim()) return res.status(400).json({ error: "Enter a revision instruction." });
+  if (!current || !Array.isArray(current.timeline)) return res.status(400).json({ error: "The current production plan is missing." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const safeCurrent = {
+    scenario: String(scenario || ""),
+    settings: { duration: current.duration, aspect: current.aspect, resolution: current.resolution, style: current.style, camera: current.camera, motion: current.motion },
+    summaryText: current.summaryText, styleOpening: current.styleOpening,
+    audio: { audioMode: current.audioMode, soundscape: current.soundscape, music: current.music },
+    continuity: { keepCharacters: current.keepCharacters, keepEnvironment: current.keepEnvironment, lockEnvironment: current.lockEnvironment, lockWardrobe: current.lockWardrobe, propContinuity: current.propContinuity },
+    spatialMap: current.spatialMap, characterMap: current.characterMap, propMap: current.propMap,
+    timeline: current.timeline, references: current.references
+  };
+  const system = `You are an expert film director and script supervisor editing an existing video production plan. Return ONLY valid JSON. Make the smallest possible patch that fulfills the user's instruction. CRITICAL: do not rewrite the scenario, project name, image references, reference tokens, IDs, or any field not required by the instruction. Preserve all existing user-authored constraints. Do not create, delete, reorder, or renumber shots, characters, or props. Do not alter shot timing unless the instruction explicitly requests timing/duration changes. If the instruction is ambiguous or conflicts with a hard continuity constraint, return an empty updates object and explain why. Only return fields that genuinely need to change.
+Allowed updates keys: duration (number from 4,5,6,8,10,12,15), aspect (9:16,16:9,1:1,4:3,3:4), resolution (720p,1080p,4K (prompt target)), style, camera, motion, summaryText, styleOpening, audioMode, soundscape, music, keepCharacters (boolean), keepEnvironment (boolean), lockEnvironment (boolean), lockWardrobe (boolean), propContinuity, spatialMap (partial object with orientation, anchor, preserveBackground), timeline (array of {id,changes}), characterMap (array of {id,changes}), propMap (array of {id,changes}). For timeline changes use only relevant existing fields such as action, cameraAngle, framing, cameraMove, screenDirection, blocking, transition, dialogue, coverageRole, cameraAxisSide, visibleCharacters, focusSubject, eyelineTarget, reversePairId, sceneAssignment, storyboardReferenceId, storyboardNotes, characterStates, propStates, start, end. Character changes may use name, role, referenceId, continuity, homeZone, facing. Prop changes may use name, owner, referenceId, handling. Do not return IDs that do not exist in the supplied plan. Do not invent Picture tokens. Output shape: {"updates":{},"explanation":"short plain-language summary","warnings":[]}.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify({ instruction: String(instruction).slice(0, 3000), current_plan: safeCurrent }, null, 2) }], options: { temperature: 0.15 }, keep_alive: "5m", format: "json" });
+    let patch;
+    try { patch = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model did not return a valid revision patch. Try a more specific instruction."); }
+    const updates = patch?.updates && typeof patch.updates === "object" ? patch.updates : {};
+    const allowed = new Set(["duration","aspect","resolution","style","camera","motion","summaryText","styleOpening","audioMode","soundscape","music","keepCharacters","keepEnvironment","lockEnvironment","lockWardrobe","propContinuity","spatialMap","timeline","characterMap","propMap"]);
+    for (const key of Object.keys(updates)) if (!allowed.has(key)) delete updates[key];
+    const cleanChanges = (items, existing, fields) => {
+      if (!Array.isArray(items)) return undefined;
+      const valid = new Set(existing.map(x => String(x.id)));
+      return items.filter(item => item && valid.has(String(item.id)) && item.changes && typeof item.changes === "object").map(item => {
+        const changes = {};
+        for (const [key, value] of Object.entries(item.changes)) if (fields.has(key)) changes[key] = value;
+        return { id: item.id, changes };
+      }).filter(item => Object.keys(item.changes).length);
+    };
+    if (updates.timeline) updates.timeline = cleanChanges(updates.timeline, current.timeline, new Set(["action","cameraAngle","framing","cameraMove","screenDirection","blocking","transition","dialogue","coverageRole","cameraAxisSide","visibleCharacters","focusSubject","eyelineTarget","reversePairId","sceneAssignment","storyboardReferenceId","storyboardNotes","characterStates","propStates","start","end"]));
+    if (updates.characterMap) updates.characterMap = cleanChanges(updates.characterMap, current.characterMap || [], new Set(["name","role","referenceId","continuity","homeZone","facing"]));
+    if (updates.propMap) updates.propMap = cleanChanges(updates.propMap, current.propMap || [], new Set(["name","owner","referenceId","handling"]));
+    if (updates.spatialMap && typeof updates.spatialMap === "object") { const clean = {}; for (const key of ["orientation","anchor","preserveBackground"]) if (key in updates.spatialMap) clean[key] = updates.spatialMap[key]; updates.spatialMap = clean; }
+    for (const key of ["style","camera","motion","summaryText","styleOpening","audioMode","soundscape","music","propContinuity"]) if (key in updates && typeof updates[key] !== "string") delete updates[key];
+    for (const key of ["keepCharacters","keepEnvironment","lockEnvironment","lockWardrobe"]) if (key in updates && typeof updates[key] !== "boolean") delete updates[key];
+    if ("duration" in updates && ![4,5,6,8,10,12,15].includes(Number(updates.duration))) delete updates.duration;
+    if ("aspect" in updates && !["9:16","16:9","1:1","4:3","3:4"].includes(updates.aspect)) delete updates.aspect;
+    if ("resolution" in updates && !["720p","1080p","4K (prompt target)"].includes(updates.resolution)) delete updates.resolution;
+    res.json({ patch: { updates, explanation: String(patch.explanation || "Revision patch prepared."), warnings: Array.isArray(patch.warnings) ? patch.warnings.slice(0, 8).map(x => String(x).slice(0, 300)) : [] }, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Local plan revision failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/generate", async (req, res) => {
   const {
     scenario, duration, aspect, resolution, style, camera, motion,

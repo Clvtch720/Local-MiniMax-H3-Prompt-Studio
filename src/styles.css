@@ -72,3 +72,6 @@
 
 /* v1.8 one-click local AI director */
 .ai-director-box{margin-top:16px;padding:15px;border:1px solid #6255a2;border-radius:11px;background:linear-gradient(135deg,#211e34,#171722);display:flex;flex-direction:column;gap:10px}.ai-director-box>div>b{display:flex;align-items:center;gap:7px;color:#d7ceff;font-size:12px}.ai-director-box>div>p{font-size:10px;line-height:1.55;color:#a8a5b8;margin:6px 0 0}.director-button{min-height:43px;border:0;border-radius:8px;background:linear-gradient(100deg,#7865e9,#5d4fc4);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}.director-button:disabled{opacity:.55;cursor:wait}.director-status{font-size:10px;line-height:1.5;color:#a9d9bb;margin:0;padding-top:8px;border-top:1px solid #39344f;white-space:pre-wrap}
+
+/* v1.9 iterative director */
+.revision-card{border-color:#6255a2;background:linear-gradient(145deg,rgba(39,34,61,.72),rgba(22,22,31,.96))}.revision-input{width:100%;min-height:92px;resize:vertical;background:#101117;border:1px solid #45405f;border-radius:8px;padding:12px;color:#e5e5ec;font:11px/1.6 'DM Sans',sans-serif;outline:none}.revision-input:focus{border-color:#8978ef}.revision-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.revision-actions .director-button{padding:0 16px}.revision-actions .toolbar-btn{min-height:39px}
