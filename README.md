@@ -380,3 +380,12 @@ Earlier releases and detailed feature notes (v2.5 through v1.0) are preserved in
 Shot Intelligence can now be followed by **AI Auto-Repair shots**. The local model proposes minimal changes to existing shots using the confirmed story, Story Bible, character/prop continuity, spatial map, and any available findings. Proposed changes are displayed before they are applied. Choose **Accept and apply repairs** to update the sequence, or **Dismiss proposal** to keep the original shots.
 
 Safety rules: repair proposals cannot add/remove shots or change shot IDs; only approved shot fields can be edited; invalid time ranges are rejected; accepting a repair clears the prior shot approval and stale generated timeline prompt. Re-run Shot Intelligence, review the sequence, and approve it again before production handoff.
+
+
+## v2.9.7 — Autonomous Analyze & Repair
+
+The Shot Intelligence panel now includes **Auto Analyze & Repair**. It analyzes the current unlocked shot draft, asks local Ollama for minimal continuity-safe corrections, applies those corrections to the working draft, and analyzes again. The process is capped at five repair cycles and stops early if it reaches a reported score strictly above 95/100, if no safe repair is available, if the repair repeats an earlier result, or if a request fails.
+
+The panel shows optimization history and the stop reason. A score above 95 does not auto-approve or lock anything: the user must review the final sequence and explicitly choose **Approve & lock shot sequence**. Approval eligibility is tied to the exact shot fingerprint produced by the successful automatic optimization; editing shots or other protected production data invalidates that eligibility. The optimizer cannot run while the sequence is locked.
+
+**Scoring note:** the readiness score is an assessment returned by the configured local model, not an objective guarantee of production quality. Always review the shots and source story before approval.

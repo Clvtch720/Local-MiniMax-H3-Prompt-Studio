@@ -240,10 +240,15 @@ export default function App() {
   const [identityAuditStatus, setIdentityAuditStatus] = useState("");
   const [shotIntelligenceBusy, setShotIntelligenceBusy] = useState(false);
   const [shotIntelligence, setShotIntelligence] = useState(null);
+  const [shotIntelligenceFingerprint, setShotIntelligenceFingerprint] = useState("");
+  const [autoRepairQualifiedFingerprint, setAutoRepairQualifiedFingerprint] = useState("");
   const [shotIntelligenceStatus, setShotIntelligenceStatus] = useState("");
   const [shotRepairBusy, setShotRepairBusy] = useState(false);
   const [shotRepairProposal, setShotRepairProposal] = useState(null);
   const [shotRepairStatus, setShotRepairStatus] = useState("");
+  const [autoRepairBusy, setAutoRepairBusy] = useState(false);
+  const [autoRepairStatus, setAutoRepairStatus] = useState("");
+  const [autoRepairHistory, setAutoRepairHistory] = useState([]);
 
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
@@ -503,9 +508,80 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Shot Intelligence review failed.");
       setShotIntelligence(data.report);
+      setShotIntelligenceFingerprint(currentShotFingerprint);
       setShotIntelligenceStatus(`Review complete · ${data.report.findings?.length || 0} findings · ${data.model || model}. Your shot list was not changed.`);
     } catch (error) { setShotIntelligenceStatus(error.message || "Could not complete Shot Intelligence review."); }
     finally { setShotIntelligenceBusy(false); }
+  }
+
+  async function runAutonomousShotOptimization() {
+    if (!timeline.length) { setAutoRepairStatus("Add at least one shot before optimizing."); return; }
+    if (!localStatus.ok) { setAutoRepairStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    if (shotSequenceLocked) { setAutoRepairStatus("This sequence is locked. Unlock it before running automatic optimization."); return; }
+    const maxCycles = 5;
+    let workingShots = timeline.map(shot => ({ ...shot }));
+    const history = [];
+    const seen = new Set([JSON.stringify(workingShots)]);
+    setAutoRepairBusy(true); setAutoRepairHistory([]); setShotIntelligence(null); setAutoRepairQualifiedFingerprint("");
+    setAutoRepairStatus("Starting automatic analysis and repair. Your shots will be updated only within this unlocked draft; final approval remains yours.");
+    setApprovedShotFingerprint(""); setGenerated(""); setGeneratedPromptFingerprint(""); setGeneratedPromptMode("draft");
+    try {
+      for (let cycle = 0; cycle <= maxCycles; cycle += 1) {
+        setAutoRepairStatus(`Analysis ${cycle + 1}: checking pacing, coverage, continuity and story actions…`);
+        const analysisResponse = await fetch("/api/shot-intelligence", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model, scenario, duration, shots: workingShots, characterMap, propMap, storyBible, spatialMap })
+        });
+        const analysisData = await analysisResponse.json();
+        if (!analysisResponse.ok) throw new Error(analysisData.error || "Shot analysis failed.");
+        const report = analysisData.report;
+        history.push({ cycle, score: report.overallScore, findings: report.findings?.length || 0, action: cycle === 0 ? "Initial analysis" : "Re-analysis" });
+        setAutoRepairHistory([...history]);
+        setShotIntelligence(report);
+        setShotIntelligenceFingerprint(createShotFingerprint({ scenario, scriptDraft, duration, timeline: workingShots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages }));
+        if (Number(report.overallScore) > 95) {
+          const qualifiedFingerprint = createShotFingerprint({ scenario, scriptDraft, duration, timeline: workingShots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages });
+          setAutoRepairQualifiedFingerprint(qualifiedFingerprint);
+          setTimeline(workingShots);
+          setAutoRepairStatus(`Target reached: ${report.overallScore}/100 after ${cycle} repair cycle(s). Review the final shots, then Confirm & Lock the sequence.`);
+          setWorkflowStatus(`AI optimization reached ${report.overallScore}/100. Review the final sequence; your explicit approval is still required.`);
+          return;
+        }
+        if (cycle === maxCycles) {
+          setTimeline(workingShots);
+          setAutoRepairStatus(`Stopped after ${maxCycles} repair cycles at ${report.overallScore}/100. The sequence is not eligible for approval yet; review the remaining findings or run optimization again after manual changes.`);
+          return;
+        }
+        setAutoRepairStatus(`Score ${report.overallScore}/100. Repair cycle ${cycle + 1} of ${maxCycles}: preparing minimal corrections…`);
+        const repairResponse = await fetch("/api/repair-shot-sequence", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model, scenario, duration, scenes, shots: workingShots, characterMap, propMap, storyBible, spatialMap, findings: report.findings || [] })
+        });
+        const repairData = await repairResponse.json();
+        if (!repairResponse.ok) throw new Error(repairData.error || "Automatic repair failed.");
+        const repairs = repairData.proposal?.repairs || [];
+        if (!repairs.length) {
+          setTimeline(workingShots);
+          setAutoRepairStatus(`Stopped at ${report.overallScore}/100: the AI found no safe additional repairs. Remaining findings need your creative review.`);
+          return;
+        }
+        const repairMap = new Map(repairs.map(item => [String(item.id), item.changes || {}]));
+        const repairedShots = workingShots.map(shot => repairMap.has(String(shot.id)) ? { ...shot, ...repairMap.get(String(shot.id)) } : shot);
+        const signature = JSON.stringify(repairedShots);
+        if (seen.has(signature) || signature === JSON.stringify(workingShots)) {
+          setTimeline(workingShots);
+          setAutoRepairStatus(`Stopped at ${report.overallScore}/100 because the repair repeated an earlier result. No endless repair loop was allowed.`);
+          return;
+        }
+        seen.add(signature);
+        workingShots = repairedShots;
+        history.push({ cycle: cycle + 1, score: null, findings: null, action: `${repairs.length} shot(s) repaired` });
+        setAutoRepairHistory([...history]);
+      }
+    } catch (error) {
+      setTimeline(workingShots);
+      setAutoRepairStatus(`Optimization stopped safely: ${error.message || "Unexpected error"}. Your latest completed draft is retained.`);
+    } finally { setAutoRepairBusy(false); }
   }
 
   async function repairActiveScenePrompt() {
@@ -646,6 +722,7 @@ export default function App() {
   const shotSequenceLocked = isShotSequenceLocked({ timeline, sceneConfirmed: sceneBreakdownConfirmed && imageBundleReady, approvedFingerprint: approvedShotFingerprint, currentFingerprint: currentShotFingerprint });
   function approveShotSequence() {
     if (!sceneBreakdownConfirmed) { setWorkflowStatus("Approval blocked: confirm the scene breakdown first. Review the scene list and select Confirm scene breakdown."); return; }
+    if (!shotIntelligence || Number(shotIntelligence.overallScore) <= 95 || shotIntelligenceFingerprint !== currentShotFingerprint || autoRepairQualifiedFingerprint !== currentShotFingerprint) { setWorkflowStatus("Approval blocked: run Automatic Analyze & Repair and reach a validated production-readiness score above 95/100 before approval."); return; }
     const blockingIssues = validateShotSequence({ timeline, duration });
     if (blockingIssues.length) { setWorkflowStatus(`Approval blocked: ${blockingIssues.join(" ")}`); return; }
     setApprovedShotFingerprint(currentShotFingerprint);
@@ -1111,16 +1188,18 @@ export default function App() {
 
             <div className="section-card">
               <div className="section-title"><span className="step">06</span><div><h2>Shot director</h2><p>Direct each shot independently: action, camera, screen direction, blocking, transitions, and optional dialogue.</p></div></div>
-              <div className={`workflow-gate ${shotSequenceLocked ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{shotSequenceLocked ? "Approved shot sequence · locked" : "Approval required before production"}</b><p>{workflowStatus}</p><small>Approval is tied to the exact shot data. Editing shots, scenes, source text, references, or continuity records invalidates the lock automatically.</small></div><div className="workflow-gate-actions">{shotSequenceLocked ? <button className="toolbar-btn" onClick={unlockShotSequence}>Unlock for editing</button> : <button className="director-button" onClick={approveShotSequence}><Check size={15}/> Approve & lock shot sequence</button>}</div></div>
+              <div className={`workflow-gate ${shotSequenceLocked ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{shotSequenceLocked ? "Approved shot sequence · locked" : "Approval required before production"}</b><p>{workflowStatus}</p><small>Approval requires a successful Auto Analyze & Repair result above 95/100 for the exact current shot data. Editing shots, scenes, source text, references, or continuity records invalidates eligibility and any existing lock.</small></div><div className="workflow-gate-actions">{shotSequenceLocked ? <button className="toolbar-btn" onClick={unlockShotSequence}>Unlock for editing</button> : <button className="director-button" onClick={approveShotSequence} disabled={!shotIntelligence || Number(shotIntelligence.overallScore) <= 95 || shotIntelligenceFingerprint !== currentShotFingerprint || autoRepairQualifiedFingerprint !== currentShotFingerprint}><Check size={15}/> Approve & lock shot sequence</button>}</div></div>
               <div className="timeline-list">{timeline.map((shot,index)=><div className="shot-row" key={shot.id}><div className="shot-index">{String(index+1).padStart(2,"0")}</div><div className="shot-fields"><div className="shot-time"><label className="field"><span>Start (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.start} onChange={e=>updateTimeline(shot.id,"start",Number(e.target.value))}/></label><label className="field"><span>End (s)</span><input type="number" min="0" max={duration} step="0.1" value={shot.end} onChange={e=>updateTimeline(shot.id,"end",Number(e.target.value))}/></label></div><textarea className="mini-textarea" value={shot.action} onChange={e=>updateTimeline(shot.id,"action",e.target.value)} /><label className="field"><span>Scene / continuity assignment (optional)</span><textarea className="mini-textarea" value={shot.sceneAssignment || ""} onChange={e=>updateTimeline(shot.id,"sceneAssignment",e.target.value)} placeholder="e.g. ENV-01 controls the hall layout; keep Character A on the left; attendant retains the jade box." /></label><div className="shot-director-grid"><label className="field"><span>Camera angle</span><select value={shot.cameraAngle || "Eye-level"} onChange={e=>updateTimeline(shot.id,"cameraAngle",e.target.value)}>{["Eye-level","High angle","Low angle","Bird's-eye view","Dutch angle","Over-the-shoulder","POV","Custom / specify in notes"].map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Framing / shot size</span><select value={shot.framing || "Choose for the action"} onChange={e=>updateTimeline(shot.id,"framing",e.target.value)}>{["Choose for the action","Extreme wide shot","Wide establishing shot","Full shot","Medium-wide shot","Medium shot","Medium close-up","Close-up","Extreme close-up","Over-the-shoulder","Two-shot"].map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Camera movement</span><select value={shot.cameraMove || "Static"} onChange={e=>updateTimeline(shot.id,"cameraMove",e.target.value)}>{["Static","Slow push-in","Slow pull-back","Dolly in","Dolly out","Tracking left","Tracking right","Follow / tracking","Pan left","Pan right","Tilt up","Tilt down","Handheld subtle","Crane / jib","Custom / specify in notes"].map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Transition</span><select value={shot.transition || "Cut"} onChange={e=>updateTimeline(shot.id,"transition",e.target.value)}>{["Cut","Match cut","Dissolve","Fade in","Fade out","Continuous take","Whip pan","Hold on final frame"].map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Screen direction / axis</span><textarea className="mini-textarea" value={shot.screenDirection || "Maintain established screen direction"} onChange={e=>updateTimeline(shot.id,"screenDirection",e.target.value)} placeholder="e.g. Character travels left to right; preserve 180-degree axis." /></label><label className="field"><span>Blocking / movement paths</span><textarea className="mini-textarea" value={shot.blocking || ""} onChange={e=>updateTimeline(shot.id,"blocking",e.target.value)} placeholder="Specify positions, entrances, exits, spacing, gaze, and movement paths." /></label><label className="field full-span"><span>Dialogue / timed speech (optional)</span><textarea className="mini-textarea" value={shot.dialogue || ""} onChange={e=>updateTimeline(shot.id,"dialogue",e.target.value)} placeholder="Only enter exact dialogue if needed. Include speaker and approximate timing; leave blank for no dialogue." /></label></div><div className="coverage-panel"><div className="ledger-heading"><b><Camera size={13}/> Cinematic coverage plan</b><small>Define shot purpose, camera side, visible cast, focus, and reverse-shot pairing.</small></div><div className="shot-director-grid"><label className="field"><span>Coverage role</span><select value={shot.coverageRole || ""} onChange={e=>updateTimeline(shot.id,"coverageRole",e.target.value)}><option value="">Not assigned</option>{coverageRoles.map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Camera side of 180° axis</span><select value={shot.cameraAxisSide || ""} onChange={e=>updateTimeline(shot.id,"cameraAxisSide",e.target.value)}><option value="">Not assigned</option>{cameraAxisSides.map(v=><option key={v}>{v}</option>)}</select></label><label className="field"><span>Visible characters</span><input value={shot.visibleCharacters || ""} onChange={e=>updateTimeline(shot.id,"visibleCharacters",e.target.value)} placeholder="e.g. Aristocratic man, attendant"/></label><label className="field"><span>Primary focus subject</span><input value={shot.focusSubject || ""} onChange={e=>updateTimeline(shot.id,"focusSubject",e.target.value)} placeholder="e.g. Aristocratic man"/></label><label className="field"><span>Eyeline target</span><input value={shot.eyelineTarget || ""} onChange={e=>updateTimeline(shot.id,"eyelineTarget",e.target.value)} placeholder="e.g. The seated host at frame left"/></label><label className="field"><span>Reverse-shot partner</span><select value={shot.reversePairId || ""} onChange={e=>updateTimeline(shot.id,"reversePairId",e.target.value)}><option value="">No paired reverse shot</option>{timeline.filter(other=>other.id!==shot.id).map(other=><option key={other.id} value={String(other.id)}>Shot {timeline.indexOf(other)+1} · {other.coverageRole || other.framing || "Shot"}</option>)}</select></label></div></div><div className="shot-ledger"><div className="ledger-heading"><b>Shot-by-shot continuity ledger</b><small>Track who is visible and who holds each object in this shot.</small></div>{characterMap.length>0&&<div className="ledger-group"><strong>Characters</strong>{characterMap.map(c=>{const state=shot.characterStates?.[String(c.id)]||{};return <div className="ledger-row" key={c.id}><b>{c.name||"Unnamed character"}</b><label><span>Visibility</span><select value={state.status||""} onChange={e=>updateShotCharacter(shot.id,c.id,"status",e.target.value)}><option value="">Not specified</option>{["Present","Entering","Exiting","Off-screen"].map(v=><option key={v}>{v}</option>)}</select></label><label><span>Position / eyeline</span><input value={state.position||""} onChange={e=>updateShotCharacter(shot.id,c.id,"position",e.target.value)} placeholder="e.g. left of aisle, facing right"/><select value={state.zone||""} onChange={e=>updateShotCharacter(shot.id,c.id,"zone",e.target.value)}><option value="">Use default: {c.homeZone || "Center"}</option>{spatialZones.map(z=><option key={z}>{z}</option>)}</select></label></div>})}</div>}{propMap.length>0&&<div className="ledger-group"><strong>Props</strong>{propMap.map(prop=>{const state=shot.propStates?.[String(prop.id)]||{};return <div className="ledger-row" key={prop.id}><b>{prop.name||"Unnamed prop"}</b><label><span>Holder / state</span><select value={state.holder||""} onChange={e=>updateShotProp(shot.id,prop.id,"holder",e.target.value)}><option value="">Not specified</option>{characterMap.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}<option value="Set down / stationary">Set down / stationary</option><option value="Off-screen">Off-screen</option></select></label><label><span>Location / handling</span><input value={state.location||""} onChange={e=>updateShotProp(shot.id,prop.id,"location",e.target.value)} placeholder="e.g. held with both hands at waist height"/></label></div>})}</div>}</div><div className="storyboard-editor"><div className="storyboard-heading"><b>Visual storyboard panel</b><small>Editable planning sketch; updates from shot framing and continuity positions.</small></div><div className="storyboard-preview"><StoryboardFrame shot={shot} index={index} characterMap={characterMap}/></div><div className="shot-director-grid"><label className="field"><span>Storyboard reference image</span><select value={shot.storyboardReferenceId || ""} onChange={e=>updateTimeline(shot.id,"storyboardReferenceId",e.target.value)}><option value="">No linked reference</option>{allImages.map(im=><option key={im.uid || im.id} value={im.id}>{im.id} · {im.name}</option>)}</select></label><label className="field"><span>Storyboard notes</span><textarea className="mini-textarea" value={shot.storyboardNotes || ""} onChange={e=>updateTimeline(shot.id,"storyboardNotes",e.target.value)} placeholder="Composition, foreground/background layers, key visual beat…"/></label></div></div></div><button className="remove-shot" title="Remove shot" onClick={()=>setTimeline(old=>old.filter(x=>x.id!==shot.id))}><Trash2 size={14}/></button></div>)}</div>
               <div className="coverage-toolbar"><button className="subtle-action" onClick={autoPlanCoverage}><WandSparkles size={14}/> Auto-plan camera coverage</button><span>Fills only empty coverage fields; review and adjust the suggestions.</span></div>
               <button className="subtle-action" onClick={addShot}><Plus size={14}/> Add shot</button>
               <div className="storyboard-sequence"><div className="storyboard-sequence-head"><div><h3>Storyboard sequence</h3><p>Chronological visual overview of every planned shot.</p></div><div className="production-export-actions"><button className="subtle-action" onClick={exportStoryboard}><Download size={14}/> Export HTML</button><button className="subtle-action" onClick={exportStoryboardPng}><ImagePlus size={14}/> Export PNG contact sheet</button><button className="subtle-action" onClick={exportProductionDossier}><Package size={14}/> Export production dossier</button><button className="subtle-action" onClick={exportShotListCsv}><ListOrdered size={14}/> Export shot-list CSV</button></div></div><div className="storyboard-grid">{[...timeline].sort((a,b)=>Number(a.start)-Number(b.start)).map((shot,i)=>{const linked=allImages.find(im=>im.id===shot.storyboardReferenceId);return <article className="storyboard-card" key={shot.id}><div className="storyboard-card-meta"><b>SHOT {String(i+1).padStart(2,'0')}</b><span>{shot.start}s–{shot.end}s</span></div><StoryboardFrame shot={shot} index={i} characterMap={characterMap} compact/><strong>{shot.coverageRole||shot.framing||'Unassigned coverage'}</strong><p>{shot.action}</p>{linked&&<div className="storyboard-linked-ref"><span>{linked.id} · {linked.name}</span>{linked.url&&<img className="storyboard-card-reference" src={linked.url} alt={`Visual reference ${linked.id}: ${linked.name}`}/>}</div>}</article>})}</div></div>
               <div className="shot-intelligence-panel">
                 <div className="shot-intelligence-head">
-                  <div><span className="eyebrow">V2.9 · LOCAL AI REVIEW</span><h3><Sparkles size={15}/> Shot Intelligence</h3><p>Evaluate pacing, coverage, composition, screen direction, transitions, and continuity. AI repairs are proposed for your review; nothing changes until you accept them.</p></div>
-                  <div className="shot-intelligence-actions"><button className="director-button" onClick={runShotIntelligence} disabled={shotIntelligenceBusy || shotRepairBusy || !timeline.length}><WandSparkles size={14}/>{shotIntelligenceBusy ? "Reviewing…" : "Analyze shot sequence"}</button><button className="subtle-action" onClick={proposeShotRepairs} disabled={shotRepairBusy || shotIntelligenceBusy || !timeline.length}><RefreshCw size={14}/>{shotRepairBusy ? "Preparing repairs…" : "AI Auto-Repair shots"}</button></div>
+                  <div><span className="eyebrow">V2.9 · LOCAL AI REVIEW</span><h3><Sparkles size={15}/> Shot Intelligence</h3><p>Automatically analyze and repair the unlocked shot draft for up to five cycles. The sequence becomes eligible for your approval only after the reported score is above 95/100. You always make the final approval decision.</p></div>
+                  <div className="shot-intelligence-actions"><button className="director-button" onClick={runAutonomousShotOptimization} disabled={autoRepairBusy || shotIntelligenceBusy || shotRepairBusy || !timeline.length || shotSequenceLocked}><WandSparkles size={14}/>{autoRepairBusy ? "Optimizing…" : "Auto Analyze & Repair"}</button><button className="subtle-action" onClick={runShotIntelligence} disabled={autoRepairBusy || shotIntelligenceBusy || shotRepairBusy || !timeline.length}><RefreshCw size={14}/>{shotIntelligenceBusy ? "Reviewing…" : "Analyze only"}</button></div>
                 </div>
+                {autoRepairStatus && <p className="shot-intelligence-status">{autoRepairStatus}</p>}
+                {autoRepairHistory.length > 0 && <div className="shot-intel-block"><b>Optimization history</b><ol>{autoRepairHistory.map((item,index)=><li key={`${item.cycle}-${index}`}>{item.action}{item.score !== null && item.score !== undefined ? ` · ${item.score}/100 · ${item.findings} finding(s)` : ""}</li>)}</ol></div>}
                 {shotIntelligenceStatus && <p className="shot-intelligence-status">{shotIntelligenceStatus}</p>}
                 {shotRepairStatus && <p className="shot-intelligence-status">{shotRepairStatus}</p>}
                 {shotRepairProposal && <div className="shot-repair-proposal"><div className="shot-repair-proposal-head"><b>Proposed shot repairs</b><span>{shotRepairProposal.repairs?.length || 0} affected shots</span></div><p>{shotRepairProposal.summary}</p>{shotRepairProposal.repairs?.length ? shotRepairProposal.repairs.map((repair, index) => { const current = timeline.find(shot => String(shot.id) === String(repair.id)); return <article className="shot-repair-item" key={`${repair.id}-${index}`}><b>Shot {repair.shotNumber}</b><p>{repair.reason}</p>{Object.entries(repair.changes || {}).map(([field, value]) => <div className="shot-repair-diff" key={field}><span>{field}</span><small>{String(current?.[field] ?? "(empty)")}</small><strong>→</strong><small>{String(value)}</small></div>)}</article>; }) : <p>No safe changes were proposed. Your shot sequence remains unchanged.</p>}{shotRepairProposal.unresolved?.length > 0 && <div className="shot-repair-unresolved"><b>Needs your attention</b><ul>{shotRepairProposal.unresolved.map((item,index)=><li key={index}>{item}</li>)}</ul></div>}{shotRepairProposal.repairs?.length > 0 && <div className="shot-repair-actions"><button className="director-button" onClick={applyShotRepairProposal}>Accept and apply repairs</button><button className="subtle-action" onClick={() => { setShotRepairProposal(null); setShotRepairStatus("Repair proposal dismissed. Your shots were not changed."); }}>Dismiss proposal</button></div>}</div>}
