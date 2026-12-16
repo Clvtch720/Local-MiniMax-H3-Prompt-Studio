@@ -1,290 +1,326 @@
-# MiniMax H3 Prompt Studio v2.9
-## v2.9 — Visual storyboard contact sheet
+# MiniMax H3 Prompt Studio — v2.9.2
 
-- Export the complete chronological storyboard as a high-resolution PNG contact sheet.
-- Each shot tile includes a planning-frame sketch, time range, camera/framing metadata, action summary, focus/transition details, and its linked reference image when available.
-- The existing HTML storyboard and production dossier exports remain available.
-- PNG rendering happens locally in the browser; no image-generation API is required.
+A local-first pre-production, continuity-review, and MiniMax H3 prompt-authoring workspace. The application uses React + Vite, an Express local API, and Ollama running on your computer. It helps turn a screenplay or story outline into a reviewed scene plan, a timed shot sequence, continuity records, and production handoff documents.
 
-## v2.8 — AI Shot Intelligence & Storyboard Review
+> **Production authority:** the user's confirmed scene breakdown and approved shot sequence are authoritative. AI output is a proposal until the user reviews and accepts it. Storyboard planning visuals are not generated cinematic frames.
 
-- Adds a local Ollama shot-sequence review endpoint (`POST /api/shot-intelligence`).
-- Reviews timing, pacing gaps/overlaps, shot coverage, framing repetition, camera direction, 180-degree axis, blocking, eyelines, transitions, and character/prop continuity.
-- Produces a 0–100 advisory production-readiness score, strengths, coverage gaps, prioritized findings with evidence, and suggested next actions.
-- Every finding is tied to supplied shot fields; the model is instructed not to invent story facts or claim to have inspected image tokens.
-- Review is non-destructive: no shot is changed unless the user edits it manually.
-- Adds a responsive results panel with severity levels and sequence-wide feedback.
-- Uses the configured local Ollama text model; no cloud AI service is added.
+## Contents
 
-## v2.7 — Script-to-Storyboard Scene Breakdown
+- [What the application does](#what-the-application-does)
+- [Requirements](#requirements)
+- [Install and run](#install-and-run)
+- [Configure Ollama](#configure-ollama)
+- [Official production workflow](#official-production-workflow)
+- [Confirmation and approval gates](#confirmation-and-approval-gates)
+- [Continuity and AI review](#continuity-and-ai-review)
+- [Exports](#exports)
+- [Saving, backups, and privacy](#saving-backups-and-privacy)
+- [Architecture and API](#architecture-and-api)
+- [Troubleshooting](#troubleshooting)
+- [Known limitations and enforcement boundaries](#known-limitations-and-enforcement-boundaries)
+- [Version history](#version-history)
+- [Additional documentation](#additional-documentation)
 
-- Adds a local Ollama screenplay/story-outline breakdown endpoint (`POST /api/breakdown-script`).
-- Converts a pasted script into a chronological draft of up to 30 scenes with title, action, location, time, estimated duration, costume/prop continuity, and transition notes.
-- Shows a reviewable scene breakdown before applying it; existing scenes are preserved until the user explicitly applies the draft.
-- Enforces source-faithful extraction: the model is instructed not to invent characters, plot events, dialogue, locations, wardrobe changes, or props. Unknown facts remain unspecified.
-- Includes input-size limits, output validation, duration bounds, and local-only Ollama processing.
+## What the application does
 
-## v2.6 — AI Cinematic Prompt Intelligence & Camera Director
+MiniMax H3 Prompt Studio is a pre-production planning and prompt-authoring tool. Its existing capabilities include:
 
-Research-informed from the supplied Luma, LTX, PixVerse, MiniMax H3 Prompt Generator, and Awesome MiniMax H3 Prompts references.
+- Multi-scene film planning and an editable shared Story Bible.
+- Script-to-scene breakdown using local Ollama.
+- Character, wardrobe, prop, location, spatial, and scene continuity records.
+- Shot timeline, camera coverage, screen direction, blocking, eyelines, and storyboard reference assignments.
+- Local AI prompt optimization, scene repair proposals, iterative plan revision, and continuity audits.
+- Character and visual identity reference audits using a local Ollama vision model.
+- Shot-sequence intelligence review, storyboard planning exports, and production dossier generation.
+- Scene confirmation and shot-sequence approval gates.
 
-- Adds a Camera Director with generation mode, shot size, camera angle, one primary camera movement, lighting direction, style anchor, and optional audio direction.
-- Adds a local Ollama prompt optimizer for the active scene.
-- Applies concise prompt structure, subject/action priority, concrete cinematography language, positive constraints, and canon preservation.
-- Image-to-video/reference mode prioritizes motion and camera behavior instead of repeating visible reference details.
-- Includes prompt findings and a reviewable optimized draft. Applying the draft is a separate user action.
-- Adds a deterministic client-side prompt inspection helper for empty prompts, overlong prompts, generic adjectives, stacked camera moves, conflicting pace, reference-image over-description, and negative-list phrasing.
-- No cloud AI service is added. The new `POST /api/optimize-cinematic-prompt` endpoint uses the configured local Ollama text model.
-- Audio direction is optional and should be used only when the selected generation workflow supports audio. There is no separate negative-prompt field in this optimizer, so constraints are expressed positively.
-
-## Research rule summary
-
-- Luma: six-part prompt framework, front-loaded priorities, one camera move, reference-image and character consistency guidance.
-- LTX: seven-part structure including audio, explicit camera/lighting direction, transition and sound continuity.
-- PixVerse: concise high-signal prompts, avoid vague quality terms, stacked camera moves, generic negative lists, speed overload, and restating image references.
-- MiniMax H3 Prompt Generator: generation modes, reference roles, timed shots, global audio and editable drafts.
-- Awesome MiniMax H3 Prompts: reference mapping, time-coded shots, character/prop continuity, camera paths, and evidence-aware review.
-
-
-
-
-## v2.5 — AI Character & Visual Identity Lock
-
-- Adds a dedicated **AI Character & Visual Identity Lock** panel.
-- Analyzes up to 8 selected character/wardrobe reference images per audit with the configured local Ollama vision model.
-- Extracts visible identity anchors, wardrobe, hairstyle, accessories, injuries/physical state, and uncertainty notes.
-- Compares visual profiles against the Character Map, Story Bible, and generated scene prompts using the configured local Ollama text model.
-- Reports severity-ranked findings with affected characters/scenes/references and suggested corrections.
-- Respects reference authority and declared scope; inspiration-only images are not treated as binding canon.
-- The audit is advisory and read-only. It does not edit prompts, perform biometric face recognition, or guarantee video-generator identity preservation.
-- Adds `POST /api/visual-identity-audit`. The endpoint uses only the local Ollama text and vision models; no cloud AI API is introduced.
-
-## v2.4 — AI Scene Repair & Auto-Continuity Correction
-
-This release builds on v2.3 and adds a review-before-apply repair workflow for generated scene prompts. In the Multi-Scene Film Director, generate a scene prompt, then choose **AI repair scene continuity**. The local Ollama model compares the selected prompt with the ordered scene list, adjacent scene details, the shared Story Bible, and global character/prop maps. It returns a proposed complete prompt, a list of proposed changes, and unresolved uncertainties. You can edit the proposal, accept it, or discard it. The original prompt is not overwritten until you accept the repair. After accepting, run the full continuity audit again.
-
-Repairs are intentionally conservative: the model is instructed not to invent events, dialogue, characters, props, wardrobe changes, injuries, handovers, or time jumps. AI output still requires human review.
-
-### v2.4 API
-
-- `POST /api/repair-scene` — prepares a continuity-safe replacement prompt for one existing scene.
-- Requires the selected `sceneId`, the full ordered `scenes` array, Story Bible, character map, and prop map.
-- Uses the configured local Ollama model; no cloud AI service is added.
-
----
-
-
-## What's new in v2.3
-
-- **AI Film Continuity Auditor:** expanded local Ollama audit covering character identity/appearance, wardrobe/hairstyle/injuries/physical condition, prop identity/ownership/transfers/positions, location geography, chronology/day-night progression, scene transitions/action carry-over, and generated prompts against the shared Story Bible.
-- **0–200 second audit window:** set the audit endpoint with a slider; the auditor checks the requested timeline from 0 seconds through that endpoint, capped at 200 seconds.
-- **Scene-to-scene comparison:** the auditor is instructed to compare adjacent scenes and shots, use supplied timing where available, and flag missing timing rather than invent timestamps.
-- **Actionable report:** up to 20 findings with severity, category, affected scene/shot/entity, explanation, and suggested correction. The audit is read-only and never silently edits the project.
-- Retains the v2.2 multi-scene workflow, Story Bible, local-only Ollama processing, project import/export and all existing production tools.
-
-## What's new in v2.2 — Multi-Scene Film Director
-
-## What's new in v2.2
-
-- **Multi-scene film planning:** create, select, edit, and remove connected scenes in film order.
-- **Shared Story Bible:** every scene prompt receives the same project-level premise, world rules, character facts, prop facts, continuity rules, and unresolved story threads.
-- **Character identity continuity:** scene prompt generation includes the shared character map and instructs the local model to preserve identity across scenes.
-- **Costume and character-state tracking:** each scene has dedicated wardrobe/state continuity notes.
-- **Props and ownership tracking:** each scene records prop state and ownership expectations.
-- **Location and time progression:** define each scene's location, time, and duration; the scene list displays cumulative film duration.
-- **Scene transitions:** specify how each scene connects to the next, including cuts, match cuts, dissolves, time jumps, and carry-over action.
-- **Individual scene prompts:** generate, edit, and copy a separate local-AI prompt for each scene. Scene prompts include the ordered film outline and shared continuity context.
-- **Portable project data:** scenes and their generated prompts are included in browser autosave, saved projects, and JSON export/import. Existing v2.2 projects remain importable and receive a starter scene based on their scenario.
-
-## Existing v2.2 features retained
-
-All v2.2 capabilities remain: reference-image management, character and prop maps, shot timeline and continuity ledger, storyboard, spatial geography, Story Bible extraction, Iterative Director, production consistency review, prompt history, and local Ollama generation.
-
-# MiniMax H3 Prompt Studio v2.2
-
-A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
-
-## What's new in v1.8 — One-Click AI Director Mode
-
-- Start with a scenario and any uploaded visual references; opening and ending images remain optional.
-- The local vision model analyzes each supplied image, then the local text model creates a complete structured production plan.
-- Automatically fills the visual style, scene summary, style opening, camera and motion direction, audio/music, character map, prop ownership map, scene geography, shot timeline, coverage roles, axis, blocking, storyboard references, and continuity notes.
-- Shot timing is normalized locally to cover the selected duration continuously, with no timing gaps or overlaps.
-- Existing uploaded images are treated as evidence; the planner uses their exact Picture tokens and respects start/end frame roles.
-- The generated plan replaces the current editable production settings and timeline. Review and refine the result before generating the final MiniMax H3 prompt.
-- Planning and image analysis run locally through Ollama. Model output quality and video-renderer adherence vary; the tool does not guarantee a particular rendered result.
-
-## What's new in v1.7
-
-- Export a self-contained, offline production dossier in HTML. It includes the production brief, technical settings, cast and character continuity table, prop ownership/handling sheet, chronological shot list with storyboard panels, embedded reference images and their authority/scope notes, plus the generated prompt when available.
-- Export a spreadsheet-friendly UTF-8 CSV shot list with timing, coverage, camera, axis, cast, focus, action, blocking, transitions, dialogue, linked reference tokens, and storyboard notes.
-- Keep the v1.6 storyboard-only HTML export for a lighter visual handoff.
-- All exports are generated locally in the browser; images are embedded in the dossier so it can be opened offline.
-
-## What's new in v1.6
-
-- Live per-shot storyboard sketches, linked reference tokens, editable composition notes, a chronological storyboard overview, and offline HTML export.
-
-## What's new in v1.5
-
-- Add a per-shot cinematic coverage plan: master/establishing, two-shot, over-the-shoulder, single, reaction, insert, cutaway, POV, or neutral transition.
-- Record the camera side of the 180-degree axis, visible characters, focus subject, eyeline target, and optional reverse-shot partner.
-- Use **Auto-plan camera coverage** to fill only unassigned fields with editable heuristic suggestions based on each shot's action and framing.
-- The continuity inspector flags unexplained axis crossings, missing reverse-shot partners, and paired reverse shots assigned to the same axis side.
-- Local Ollama prompt instructions now preserve coverage intent and eyeline continuity without inventing extra shots or moving the room geography.
-
-## What's new in v1.4
-
-- Set each reference image's authority: **Primary authority**, **Supporting reference**, or **Inspiration only**.
-- Define the exact scope governed by each image, such as a central aisle, one character's wardrobe, a prop design, or a lighting setup.
-- Vision analysis and final prompt generation now receive authority and scope metadata for every image.
-- Prompt instructions distinguish primary sources from supporting and inspiration-only references, and tell the model not to broaden an image beyond its declared scope.
-- The rule-based inspector flags multiple primary references assigned to the same visual domain and broad, unscoped primary references. These checks are advisory.
-
-## Retained v1.1 features
-
-- Edit generated prompts, compare with earlier versions, and copy individual Markdown sections.
-- Choose which prompt sections to request from the local model; output structure and compliance can vary by model.
-- Rule-based reference conflict warnings for contradictory usage notes.
-
-## Retained v1.0 features
-
-- **Persistent reference images:** current-project image uploads are autosaved in browser IndexedDB, separate from the smaller text/settings draft in localStorage.
-- **Saved-project image bundles:** clicking Save stores that project's reference images in IndexedDB; reopening a saved project restores them.
-- **Portable image-inclusive exports:** Export creates a JSON project containing its settings, shot timeline, generated prompt, reference metadata, and embedded image data. Import restores the images as well as the project.
-- **Prompt history:** generated prompt versions are retained in browser localStorage (up to 40) and can be restored into the output panel.
-- **Quick scene templates:** establishing shot, dialogue scene, character entrance, action sequence, and reaction shot starters.
-- Retains reference roles and relationship notes, environment/wardrobe locks, character and prop maps, shot-level camera/blocking controls, audio direction, and the rule-based quality inspector from earlier versions.
+The complete historical feature notes supplied with the project are preserved in [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md).
 
 ## Requirements
 
-- Windows 10/11 64-bit (or another supported Node.js platform)
-- Node.js 20 or newer
-- Ollama installed and running: https://ollama.com/download
-- A local text model and local vision model. Example defaults:
+- Windows 10/11, macOS, or Linux.
+- Node.js 20 or newer recommended.
+- npm.
+- Ollama installed and running locally.
+- An Ollama text model. A vision-language model is required for image-analysis features.
+- A modern browser.
 
-```powershell
-ollama pull qwen2.5:7b
-ollama pull qwen2.5vl:3b
-```
+The app is local-first. It does not require a hosted AI account or cloud LLM API by default.
 
-The models are configurable in the Local AI Engine panel. On an 8 GB GPU, model fit and speed depend on quantization, context size, system RAM, and Ollama offloading. If the 7B text model is too slow or runs out of memory, choose a smaller installed text model.
+## Install and run
 
-## Run on Windows
+1. Extract the ZIP into a writable folder, for example `C:\Projects\minimax-h3-prompt-studio`.
+2. Open the extracted project folder in VS Code.
+3. Open a terminal in the folder containing `package.json`.
+4. Install dependencies:
 
-1. Extract the ZIP into a new folder.
-2. Open PowerShell inside the extracted `minimax-h3-prompt-studio` folder.
-3. Install dependencies:
+   ```powershell
+   npm install
+   ```
 
-```powershell
-npm install
-```
+5. Start Ollama and check that `http://127.0.0.1:11434` responds.
+6. Start the app:
 
-4. Start the frontend and local API:
+   ```powershell
+   npm run dev
+   ```
 
-```powershell
-npm run dev
-```
+7. Open the Vite URL shown in the terminal. The default is usually `http://localhost:5173`.
 
-5. Open http://localhost:5173.
+The development command starts the Vite frontend and Express API. Keep the terminal open while using the app.
 
-The local API listens on `127.0.0.1:3001` and connects to Ollama at `http://127.0.0.1:11434` by default.
-
-## Where project data is stored
-
-- Text/settings draft, saved-project list, and prompt history: this browser's localStorage.
-- Current project image uploads and manually saved project's image bundles: this browser's IndexedDB database (`mh3-image-store`).
-- Exported JSON: includes embedded image data, so files can be larger when many/high-resolution images are used.
-- Import: restores text/settings and embedded images from previous JSON exports. Older JSON exports without images still import as text-only projects.
-
-Browser storage is local to the browser profile and can be cleared by browser data cleanup. Keep exported JSON backups for important projects. Large image collections may exceed browser storage limits; if autosave cannot store an image bundle, export the project and keep a backup. Image files are resized locally in the browser before being sent to the local Ollama backend for analysis.
-
-## Privacy and operating limits
-
-- Prompt and image analysis requests go to the app's local backend and Ollama on your computer; no cloud LLM API key is required.
-- This is a prompt-writing workspace, not a MiniMax video renderer. It does not submit jobs to a hosted MiniMax service.
-- There is no per-prompt cloud API charge, but local usage is limited by hardware, memory, time, electricity, and model licenses/terms.
-- Camera, transition, and continuity instructions guide prompt generation; they are not guaranteed controls in the eventual video renderer.
-- The quality inspector is rule-based and advisory. Review generated prompts and reference assignments before using them.
-- Picture tokens remain stable when an image is removed during the active project session; token numbering is based on the upload sequence stored with the project.
-
-## Build
+### Production build
 
 ```powershell
 npm run build
+npm start
 ```
 
-## Git
+`npm run preview` is available for Vite's local preview workflow.
+
+## Configure Ollama
+
+Example text model:
 
 ```powershell
-git init
-git add .
-git commit -m "MiniMax H3 Prompt Studio v1.8"
+ollama pull qwen2.5:7b
 ```
 
+Example vision-language model:
 
-## v1.4 — Shot-by-shot continuity ledger
+```powershell
+ollama pull qwen2.5vl:3b
+```
 
-- Each shot now has a character visibility ledger: present, entering, exiting, or off-screen, plus position/eyeline notes.
-- Each shot now has a prop possession ledger: holder or stationary/off-screen state, plus location/handling notes.
-- The rule-based inspector flags unexplained character reappearances, likely left/right position jumps, and prop holder changes without an explicit handover.
-- Local Ollama prompt generation receives these shot-level records and is instructed to preserve them across adjacent shots.
-- Ledger data is stored inside each timeline shot, so it follows existing autosave, project save, and JSON export/import behavior.
-- Checks are advisory and cannot guarantee that a video model will render continuity correctly.
+The selected model names must match installed models shown by `ollama list`. Model defaults can be changed in the Local AI Engine panel.
 
+Optional `.env` configuration:
 
-## v1.4 — Scene geography & choreography map
+```env
+OLLAMA_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen2.5:7b
+OLLAMA_VISION_MODEL=qwen2.5vl:3b
+PORT=3001
+```
 
-- Define room/camera orientation and fixed geography anchors such as the entrance, central aisle, dais, pillars, and guest seating.
-- Assign each named character a default scene zone and facing direction.
-- View a simple nine-zone room-planning diagram showing character home zones.
-- Override a character's zone per shot in the continuity ledger.
-- Rule-based continuity inspection flags unexplained zone changes between adjacent shots.
-- Local Ollama generation receives the geography map and is instructed to preserve fixed room layout, background guest seating, and physically plausible movement paths across camera changes.
-- Geography settings are included in browser autosave, saved projects, and JSON export/import.
+Restart the app after changing environment variables. If Ollama is hosted on another machine, expose it only on a network you control and configure access deliberately.
 
-The zone diagram is a planning aid, not a measured floor plan or a guarantee that a video model will reproduce exact coordinates.
+## Official production workflow
 
+Follow the stages in order. Do not treat an AI draft as an approved production decision.
 
-#### v1.7 — Production Export & Shot Package Manager
-- Adds a complete production dossier export as one self-contained HTML file, with embedded reference images, brief, settings, cast/prop continuity sheets, shot-by-shot storyboard, and generated prompt.
-- Adds a CSV shot-list export suitable for spreadsheet editing and production tracking.
-- Retains the standalone storyboard HTML export for quick visual review.
-- Exported documents are created locally and work offline; they do not upload project data.
+### Stage 1 — Source material
 
-## v1.6 — Director's Storyboard & Visual Shot Planner
-- Adds a live schematic storyboard frame to every shot, based on framing, camera angle, visible characters, and the shot continuity ledger.
-- Adds editable storyboard notes and a per-shot link to an uploaded reference image token.
-- Adds a chronological storyboard sequence with shot timing, coverage role, and linked reference thumbnail.
-- Exports a self-contained, print-friendly HTML storyboard document that can be opened offline and printed or saved as PDF.
-- Storyboard guidance is included in the local generation request; sketches are planning aids, not rendered reference images.
+Start with a screenplay, episode outline, story treatment, or scenario. The supplied source is the authority for plot events, characters, dialogue, locations, props, and chronology. Unknown details should remain unspecified unless the user explicitly develops them.
 
+### Stage 2 — Scene analysis and confirmation
 
-## v1.9 — Iterative Director
+1. Paste the screenplay or story outline into the Script-to-scenes importer, or create/edit scenes manually.
+2. Run the local Ollama breakdown when appropriate.
+3. Review the proposed scene order, action, location, time, duration, costume/prop notes, and transitions.
+4. Apply the draft only after review.
+5. Select **Confirm scene breakdown**.
 
-- Add a natural-language instruction in the Iterative Director panel to revise an existing production plan without rebuilding it.
-- The local Ollama model returns a minimal JSON patch; the app merges changes by existing shot, character, and prop IDs.
-- Unmentioned settings, scenario text, reference image tokens, and shot ordering are preserved. Shot timing is left alone unless the instruction explicitly asks to change it.
-- Use **Undo last revision** to restore the plan state from immediately before the most recently applied revision.
-- The revision endpoint is local (`POST /api/revise-plan`) and uses the selected Ollama text model. No cloud API is used.
-- Review every AI revision before generating the final prompt. Model suggestions can be incomplete or incorrect; the app limits updates to supported fields and existing entity IDs.
+The confirmation applies to the current source text and scene data. Editing either makes the confirmation stale. Reconfirm before AI shot planning.
 
+### Stage 3 — Shot sequence construction
 
-## v2.0 — Production Consistency Review
+Build a timed shot sequence against the confirmed scene order and target duration. Where applicable, each shot should define:
 
-- Adds a local Ollama-powered full-plan consistency audit alongside the Iterative Director.
-- Checks the scenario against the shot list, timing, character/prop continuity, room geography, camera axis/screen direction, reference authority/scope, and audio direction.
-- Reports severity, category, affected shots/entities, explanation, and a suggested correction.
-- Review is read-only: it never silently changes the production plan. Apply any corrections yourself through the editor or Iterative Director.
-- Uses the configured local Ollama text model; no cloud API or per-review fee.
-- AI findings are advisory and must be checked against the actual scenario and reference images.
+- Start and end time.
+- Scene assignment and visible action.
+- Camera angle, framing, and primary camera movement.
+- Coverage role and visible characters.
+- Focus subject and eyeline target.
+- Blocking and screen direction.
+- Transition and 180-degree axis intent.
+- Character state and prop ownership/state.
+- Storyboard reference and composition notes.
 
+Use One-Click AI Director, camera coverage suggestions, and other AI helpers as drafting aids. The confirmed scene order is the authority; review generated shots rather than assuming they are correct.
 
-## What's new in v2.2 — Story Bible & Director Memory
+### Stage 4 — Human review and revision
 
-- Adds an editable project-level Story Bible with premise, world rules, character facts and relationships, important prop facts, continuity rules, and unresolved story threads.
-- Use **Extract facts from this project** to ask the local Ollama text model to build or refresh the Story Bible from the scenario, cast/prop maps, geography, and shot timeline. The extractor is instructed to use supported facts only and leave uncertainty unresolved.
-- Story Bible content is included in browser draft autosave, saved project snapshots, JSON export/import, iterative revision context, full-plan consistency review, and final prompt generation.
-- Prompt generation and revisions are instructed to treat confirmed Story Bible facts as project canon and not invent resolutions for open threads.
-- Story Bible is project-scoped browser data, not permanent model memory and not automatically shared between projects. Edit and verify AI-extracted facts; the model may misread or omit details.
-- All extraction runs through the local Ollama server. No cloud LLM API is used.
+Review the complete shot list in chronological order. Check story coverage, action, timing, gaps/overlaps, screen direction, axis, blocking, eyelines, transitions, character/wardrobe continuity, prop ownership, geography, and reference authority. AI findings are advisory. Accept, edit, or reject proposals deliberately.
+
+### Stage 5 — Approve and lock the shot sequence
+
+In the Shot director workflow panel, select **Approve & lock shot sequence**. Approval is blocked unless the scene breakdown is currently confirmed and the shot list passes required validation.
+
+The approval is tied to the current source, duration, shot timeline, scenes, character map, prop map, spatial map, Story Bible, and reference metadata. If the current production data no longer matches the approved fingerprint, the lock is stale and production actions are blocked. Select **Unlock for editing** before intentional edits; after editing, review and approve again.
+
+### Stage 6 — Storyboard and visual production
+
+The current storyboard frames are schematic planning sketches. PNG and HTML storyboards visualize shot intent and linked references; they are not AI-generated cinematic frames. v2.9.2 does not include a ComfyUI, FramePack, or hosted image-generation backend.
+
+Any future visual-generation integration must consume the approved shot sequence and preserve reference authority, character identity, wardrobe, props, environment, and continuity. Generating an image must never mutate an approved shot record.
+
+### Stage 7 — Production handoff
+
+After approval, generate the timeline-based MiniMax H3 prompt and export the approved production materials. Check the exported documents against the approved shot data. If production-critical data changes, the approval must be renewed before handoff.
+
+## Confirmation and approval gates
+
+### Scene confirmation gate
+
+- The current source scenario/script and scene list are fingerprinted together.
+- AI shot planning is blocked until the current scene breakdown is confirmed.
+- Reopening scene review withdraws scene confirmation and clears the shot approval.
+- Changing source or scene data makes the previous confirmation stale.
+
+### Shot approval gate
+
+Approval requires:
+
+- A currently confirmed scene breakdown.
+- At least one shot.
+- A non-empty action description for every shot.
+- Numeric start/end times, with start at or after zero and end after start.
+- No shot ending after the project duration.
+- Chronological shot-list order.
+
+The approval fingerprint covers the source scenario and screenplay text, duration, timeline, scenes, character map, prop map, spatial map, Story Bible, and reference-image metadata/authority fields. Production actions require a current matching approval.
+
+### Actions protected by the production gate
+
+- Timeline-based prompt generation (when the timeline is included).
+- Storyboard HTML export.
+- Storyboard PNG contact-sheet export.
+- Production dossier export.
+- Shot-list CSV export.
+
+Project saving and project JSON backup remain available for drafts. A non-timeline prompt draft is not an approved shot-sequence handoff.
+
+## Continuity and AI review
+
+The application includes continuity records and review helpers for:
+
+- Character identity, appearance, wardrobe, hairstyle, and physical state.
+- Character reference authority and scope.
+- Prop identity, ownership, handovers, handling, and location.
+- Location geography, environment layout, and spatial anchors.
+- Character positions, entrances/exits, travel paths, eyelines, and screen direction.
+- Camera coverage, reverse-shot pairing, and the 180-degree axis.
+- Shot timing, pacing gaps/overlaps, transitions, and chronology.
+- Scene prompts compared with the shared Story Bible and adjacent scenes.
+
+AI reviews are advisory and non-destructive. The model may be wrong or incomplete; verify findings against the source and actual references. The app does not perform biometric face recognition and cannot guarantee that a downstream video model will preserve identity.
+
+## Exports
+
+After shot approval, the app provides:
+
+- **Storyboard HTML:** chronological planning storyboard with shot notes.
+- **Storyboard PNG:** locally rendered planning sketches, shot metadata, and linked reference thumbnails.
+- **Production dossier:** production brief, cast/prop continuity, reference data, and shot cards.
+- **Shot-list CSV:** timing and direction fields for spreadsheet workflows.
+- **Project JSON:** editable project backup with available image data.
+- **MiniMax H3 prompt:** generated from selected project sections and, when enabled, the approved timeline.
+
+The PNG contact sheet is rendered locally in the browser with Canvas. It is not output from an image-generation model.
+
+## Saving, backups, and privacy
+
+- Current working text/settings are autosaved in browser localStorage.
+- Uploaded reference images are stored in browser IndexedDB.
+- Saved project snapshots are stored in localStorage; image bundles are stored in IndexedDB.
+- Project JSON export creates a portable backup that can include embedded image data.
+- Import restores supported project data and image assets.
+- Browser cleanup, private browsing, or profile reset can remove local data. Keep regular project JSON backups.
+- There is no cloud synchronization or multi-user collaboration in this version.
+
+Prompt and image analysis requests go through the local Express API to the configured Ollama endpoint. No cloud LLM provider is added by this release.
+
+## Architecture and API
+
+- `src/App.jsx` — React application, project state, production workflow, approval logic, and exports.
+- `src/styles.css` and `src/index.css` — application styling.
+- `server/index.js` — Express API and Ollama integration.
+- `vite.config.js` — Vite development configuration/proxy.
+- `package.json` — scripts and dependencies.
+
+The Express API provides health/model discovery and local AI endpoints for prompt generation, screenplay breakdown, prompt optimization, scene repair, iterative plan revision, visual identity audit, and shot intelligence/continuity review. See `server/index.js` for the exact routes in this release.
+
+## Troubleshooting
+
+### The app cannot reach the local API
+
+- Start the app with `npm run dev` from the project root.
+- Keep both Vite and Express processes running.
+- Check whether port `3001` is already occupied.
+
+### The app cannot reach Ollama
+
+- Start Ollama.
+- Check `http://127.0.0.1:11434` or run `ollama list`.
+- Check `OLLAMA_URL` in `.env`.
+- Confirm the selected model is installed.
+
+### A model is missing
+
+Run `ollama list`, pull the required model, or select another installed model in the Local AI Engine panel.
+
+### Vision analysis fails
+
+Use a vision-language model rather than a text-only model. Reduce image size if the model runs out of memory. Performance depends on model quantization, context length, RAM, VRAM, and Ollama offloading.
+
+### Production export is blocked
+
+The scene breakdown may not be confirmed, the shot sequence may not be approved, or the approved data may have changed. Review the scene list, confirm it, review the shot sequence, and approve it again.
+
+### Project data appears to be missing
+
+Check browser localStorage and IndexedDB availability. Restore from a project JSON backup if necessary. Browser storage is local to the browser profile.
+
+## Known limitations and enforcement boundaries
+
+- v2.9.2 does not generate cinematic storyboard images or videos.
+- Storyboard sketches are schematic planning aids.
+- ComfyUI, FramePack, and external image/video backends are not connected.
+- The approval checks are implemented in the application workflow/UI. They are not a server-side authorization system or tamper-proof security boundary.
+- Per-scene prompt drafts and non-timeline drafts are distinct from an approved timeline-based production handoff; review their status before external production use.
+- Local Ollama output quality and speed vary by model and hardware.
+- Camera, transition, and continuity instructions guide downstream generation but cannot guarantee renderer adherence.
+- A full dependency installation and browser end-to-end run must be performed on the target computer before production use. Do not infer a successful build from static checks alone.
+
+## Version history
+
+### v2.9.2 — Workflow enforcement correction and documentation consolidation
+
+- Makes current shot approval depend on a currently confirmed scene breakdown.
+- Reopening scene review now clears the previous shot approval as well as scene confirmation.
+- Preserves the supplied historical feature notes and adds the formal workflow standard and compliance audit.
+
+### v2.9.1 — Workflow confirmation and shot approval gate
+
+- Adds scene confirmation before AI shot planning.
+- Adds explicit approve/lock and unlock-for-editing actions.
+- Blocks timeline-based prompt generation and production exports until the current production data is approved.
+- Persists scene confirmation and shot approval state in project drafts and project data.
+
+### v2.9 — Visual storyboard contact sheet
+
+- Exports a high-resolution PNG contact sheet with planning sketches, timing, shot metadata, action summaries, and linked reference thumbnails.
+
+### v2.8 — AI Shot Intelligence & Storyboard Review
+
+- Adds local Ollama review of timing, pacing, coverage, framing repetition, camera direction, 180-degree axis, blocking, eyelines, transitions, and character/prop continuity.
+- Produces advisory findings and next actions; it does not edit shots automatically.
+
+### v2.7 — Script-to-Storyboard Scene Breakdown
+
+- Adds a local Ollama screenplay/story-outline breakdown into an editable chronological scene draft.
+- Existing scenes remain unchanged until the user applies the reviewed draft.
+
+### v2.6 — AI Cinematic Prompt Intelligence & Camera Director
+
+- Adds camera-direction controls, local prompt optimization, and deterministic prompt-quality checks.
+- Preserves reference/canon constraints and uses reviewable drafts.
+
+Earlier releases and detailed feature notes (v2.5 through v1.0) are preserved in [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md).
+
+## Additional documentation
+
+- [`docs/WORKFLOW_STANDARD.md`](docs/WORKFLOW_STANDARD.md) — binding production workflow and acceptance criteria.
+- [`docs/WORKFLOW_COMPLIANCE_AUDIT.md`](docs/WORKFLOW_COMPLIANCE_AUDIT.md) — source-code audit of the current gates and their limitations.
+- [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md) — historical README content supplied for this upgrade.
