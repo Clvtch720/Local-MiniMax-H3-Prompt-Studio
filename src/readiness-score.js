@@ -1,10 +1,9 @@
 /**
  * Transparent, rule-weighted production readiness score.
- * AI score is retained separately as advisory; it never controls approval by itself.
+ * AI findings are advisory only. This score depends exclusively on objective shot data.
  */
 export function calculateReadinessScore({ shots = [], duration = 8, findings = [] } = {}) {
   const safeShots = Array.isArray(shots) ? shots : [];
-  const safeFindings = Array.isArray(findings) ? findings : [];
   let deductions = 0;
   const checks = [];
   const add = (label, penalty) => { deductions += penalty; checks.push({ label, penalty }); };
@@ -31,17 +30,12 @@ export function calculateReadinessScore({ shots = [], duration = 8, findings = [
     }
   });
 
-  safeFindings.forEach((finding) => {
-    const severity = String(finding?.severity || "low").toLowerCase();
-    add(`AI finding: ${String(finding?.title || finding?.category || "Review item")}`, severity === "high" ? 20 : severity === "medium" ? 10 : 5);
-  });
-
   const score = Math.max(0, Math.min(100, 100 - deductions));
-  const blockingFindings = safeFindings.filter(f => ["high", "medium"].includes(String(f?.severity || "low").toLowerCase()));
+  const advisoryFindings = Array.isArray(findings) ? findings.length : 0;
   return {
     score,
-    eligible: score > 95 && blockingFindings.length === 0 && checks.length === 0,
+    eligible: score > 95 && checks.length === 0,
     checks,
-    blockingFindings: blockingFindings.length
+    advisoryFindings
   };
 }

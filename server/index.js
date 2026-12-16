@@ -284,7 +284,7 @@ app.post("/api/shot-intelligence", async (req, res) => {
     report.overallScore = readiness.score;
     report.readinessChecks = readiness.checks;
     report.approvalEligible = readiness.eligible;
-    report.scoreMethod = "Transparent rule-weighted score: 100 minus documented structural and AI finding penalties. AI opinion is shown separately.";
+    report.scoreMethod = "Deterministic structural score: 100 minus objective timing and required-shot-field penalties. AI findings and AI opinion are advisory and do not change this score.";
     res.json({ report, model: selectedModel, provider: "ollama" });
   } catch (error) {
     const message = error.message || "Shot Intelligence review failed.";

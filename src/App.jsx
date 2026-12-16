@@ -520,14 +520,32 @@ export default function App() {
     if (shotSequenceLocked) { setAutoRepairStatus("This sequence is locked. Unlock it before running automatic optimization."); return; }
     const maxCycles = 8;
     let workingShots = timeline.map(shot => ({ ...shot }));
+    let bestShots = workingShots.map(shot => ({ ...shot }));
+    let bestReport = null;
+    let bestScore = -1;
     const history = [];
     const seen = new Set([JSON.stringify(workingShots)]);
+    const fingerprintFor = shots => createShotFingerprint({ scenario, scriptDraft, duration, timeline: shots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages });
+    const retainBest = (report, shots) => {
+      bestShots = shots.map(shot => ({ ...shot }));
+      bestReport = report;
+      bestScore = Number(report.overallScore) || 0;
+    };
+    const restoreBest = (status) => {
+      setTimeline(bestShots);
+      if (bestReport) {
+        setShotIntelligence(bestReport);
+        setShotIntelligenceFingerprint(fingerprintFor(bestShots));
+        if (Number(bestReport.overallScore) > 95 && bestReport.approvalEligible === true) setAutoRepairQualifiedFingerprint(fingerprintFor(bestShots));
+      }
+      setAutoRepairStatus(status);
+    };
     setAutoRepairBusy(true); setAutoRepairHistory([]); setShotIntelligence(null); setAutoRepairQualifiedFingerprint("");
-    setAutoRepairStatus("Starting automatic analysis and repair. Your shots will be updated only within this unlocked draft; final approval remains yours.");
+    setAutoRepairStatus("Starting automatic analysis. Only objectively improved drafts will be retained; final approval remains yours.");
     setApprovedShotFingerprint(""); setGenerated(""); setGeneratedPromptFingerprint(""); setGeneratedPromptMode("draft");
     try {
       for (let cycle = 0; cycle <= maxCycles; cycle += 1) {
-        setAutoRepairStatus(`Analysis ${cycle + 1}: checking pacing, coverage, continuity and story actions…`);
+        setAutoRepairStatus(`Analysis ${cycle + 1}: checking objective timing and shot completeness…`);
         const analysisResponse = await fetch("/api/shot-intelligence", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ model, scenario, duration, scenes, shots: workingShots, characterMap, propMap, storyBible, spatialMap })
@@ -535,24 +553,32 @@ export default function App() {
         const analysisData = await analysisResponse.json();
         if (!analysisResponse.ok) throw new Error(analysisData.error || "Shot analysis failed.");
         const report = analysisData.report;
-        history.push({ cycle, score: report.overallScore, findings: report.findings?.length || 0, action: cycle === 0 ? "Initial analysis" : "Re-analysis" });
+        const score = Number(report.overallScore) || 0;
+        history.push({ cycle, score, findings: report.findings?.length || 0, action: cycle === 0 ? "Initial analysis" : "Re-analysis" });
         setAutoRepairHistory([...history]);
-        setShotIntelligence(report);
-        setShotIntelligenceFingerprint(createShotFingerprint({ scenario, scriptDraft, duration, timeline: workingShots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages }));
-        if (Number(report.overallScore) > 95 && report.approvalEligible === true) {
-          const qualifiedFingerprint = createShotFingerprint({ scenario, scriptDraft, duration, timeline: workingShots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages });
-          setAutoRepairQualifiedFingerprint(qualifiedFingerprint);
-          setTimeline(workingShots);
-          setAutoRepairStatus(`Target reached: ${report.overallScore}/100 after ${cycle} repair cycle(s). Review the final shots, then Confirm & Lock the sequence.`);
-          setWorkflowStatus(`AI optimization reached ${report.overallScore}/100. Review the final sequence; your explicit approval is still required.`);
+
+        if (score > bestScore) retainBest(report, workingShots);
+        else if (cycle > 0) {
+          restoreBest(score < bestScore
+            ? `Repair rolled back: score fell from ${bestScore} to ${score}/100. The best validated draft was restored.`
+            : `Stopped: repair did not improve the objective score (${score}/100). The best validated draft was restored.`);
+          return;
+        }
+
+        setShotIntelligence(bestReport);
+        setShotIntelligenceFingerprint(fingerprintFor(bestShots));
+        if (bestScore > 95 && bestReport?.approvalEligible === true) {
+          setAutoRepairQualifiedFingerprint(fingerprintFor(bestShots));
+          setTimeline(bestShots);
+          setAutoRepairStatus(`Target reached: ${bestScore}/100. Best-scoring draft retained after ${cycle} repair cycle(s). Review the final shots, then Confirm & Lock the sequence.`);
+          setWorkflowStatus(`Objective readiness reached ${bestScore}/100. Review the final sequence; your explicit approval is still required.`);
           return;
         }
         if (cycle === maxCycles) {
-          setTimeline(workingShots);
-          setAutoRepairStatus(`Stopped after ${maxCycles} repair cycles at ${report.overallScore}/100. The sequence is not eligible for approval yet; review the remaining findings or run optimization again after manual changes.`);
+          restoreBest(`Stopped after ${maxCycles} repair cycles. Best objective score: ${bestScore}/100. The sequence is not eligible for approval yet.`);
           return;
         }
-        setAutoRepairStatus(`Score ${report.overallScore}/100. Repair cycle ${cycle + 1} of ${maxCycles}: preparing minimal corrections…`);
+        setAutoRepairStatus(`Best score ${bestScore}/100. Preparing targeted corrections for the remaining findings…`);
         const repairResponse = await fetch("/api/repair-shot-sequence", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ model, scenario, duration, scenes, shots: workingShots, characterMap, propMap, storyBible, spatialMap, findings: [...(report.findings || []), ...(report.readinessChecks || []).map(check => ({ severity: "low", category: "structural", title: check.label, evidence: check.label, recommendation: `Correct this structural issue: ${check.label}` }))] })
@@ -561,26 +587,23 @@ export default function App() {
         if (!repairResponse.ok) throw new Error(repairData.error || "Automatic repair failed.");
         const repairs = repairData.proposal?.repairs || [];
         if (!repairs.length) {
-          setTimeline(workingShots);
-          setAutoRepairStatus(`Stopped at ${report.overallScore}/100: the AI found no safe additional repairs. Remaining findings need your creative review.`);
+          restoreBest(`Stopped at ${bestScore}/100: no safe targeted repairs were returned. The best draft was retained for manual review.`);
           return;
         }
         const repairMap = new Map(repairs.map(item => [String(item.id), item.changes || {}]));
         const repairedShots = workingShots.map(shot => repairMap.has(String(shot.id)) ? { ...shot, ...repairMap.get(String(shot.id)) } : shot);
         const signature = JSON.stringify(repairedShots);
         if (seen.has(signature) || signature === JSON.stringify(workingShots)) {
-          setTimeline(workingShots);
-          setAutoRepairStatus(`Stopped at ${report.overallScore}/100 because the repair repeated an earlier result. No endless repair loop was allowed.`);
+          restoreBest(`Stopped at ${bestScore}/100 because the proposed repair repeated an earlier version. The best draft was restored.`);
           return;
         }
         seen.add(signature);
         workingShots = repairedShots;
-        history.push({ cycle: cycle + 1, score: null, findings: null, action: `${repairs.length} shot(s) repaired` });
+        history.push({ cycle: cycle + 1, score: null, findings: null, action: `${repairs.length} shot(s) proposed for repair` });
         setAutoRepairHistory([...history]);
       }
     } catch (error) {
-      setTimeline(workingShots);
-      setAutoRepairStatus(`Optimization stopped safely: ${error.message || "Unexpected error"}. Your latest completed draft is retained.`);
+      restoreBest(`Optimization stopped safely: ${error.message || "Unexpected error"}. The best analyzed draft was retained.`);
     } finally { setAutoRepairBusy(false); }
   }
 
@@ -1204,7 +1227,7 @@ export default function App() {
                 {shotRepairStatus && <p className="shot-intelligence-status">{shotRepairStatus}</p>}
                 {shotRepairProposal && <div className="shot-repair-proposal"><div className="shot-repair-proposal-head"><b>Proposed shot repairs</b><span>{shotRepairProposal.repairs?.length || 0} affected shots</span></div><p>{shotRepairProposal.summary}</p>{shotRepairProposal.repairs?.length ? shotRepairProposal.repairs.map((repair, index) => { const current = timeline.find(shot => String(shot.id) === String(repair.id)); return <article className="shot-repair-item" key={`${repair.id}-${index}`}><b>Shot {repair.shotNumber}</b><p>{repair.reason}</p>{Object.entries(repair.changes || {}).map(([field, value]) => <div className="shot-repair-diff" key={field}><span>{field}</span><small>{String(current?.[field] ?? "(empty)")}</small><strong>→</strong><small>{String(value)}</small></div>)}</article>; }) : <p>No safe changes were proposed. Your shot sequence remains unchanged.</p>}{shotRepairProposal.unresolved?.length > 0 && <div className="shot-repair-unresolved"><b>Needs your attention</b><ul>{shotRepairProposal.unresolved.map((item,index)=><li key={index}>{item}</li>)}</ul></div>}{shotRepairProposal.repairs?.length > 0 && <div className="shot-repair-actions"><button className="director-button" onClick={applyShotRepairProposal}>Accept and apply repairs</button><button className="subtle-action" onClick={() => { setShotRepairProposal(null); setShotRepairStatus("Repair proposal dismissed. Your shots were not changed."); }}>Dismiss proposal</button></div>}</div>}
                 {shotIntelligence && <div className="shot-intelligence-results">
-                  <div className="shot-score"><strong>{shotIntelligence.overallScore}<small>/100</small></strong><div><b>Rule-weighted production-readiness score</b><p>{shotIntelligence.summary}</p><small>Local AI opinion: {shotIntelligence.aiScore ?? "Not available"}/100 · {shotIntelligence.approvalEligible ? "Approval criteria satisfied" : "Further correction required"}</small></div></div>
+                  <div className="shot-score"><strong>{shotIntelligence.overallScore}<small>/100</small></strong><div><b>Deterministic structural-readiness score</b><p>{shotIntelligence.summary}</p><small>AI opinion: {shotIntelligence.aiScore ?? "Not available"}/100 · {shotIntelligence.findings?.length || 0} advisory finding(s) · {shotIntelligence.approvalEligible ? "Structural approval criteria satisfied" : "Structural corrections required"}</small></div></div>
                   {shotIntelligence.readinessChecks?.length > 0 && <div className="shot-intel-block"><b>Readiness checks still failing</b><ul>{shotIntelligence.readinessChecks.map((check,i)=><li key={i}>{check.label} · −{check.penalty} points</li>)}</ul></div>}
                   {shotIntelligence.strengths?.length > 0 && <div className="shot-intel-block"><b>What is working</b><ul>{shotIntelligence.strengths.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}
                   <div className="shot-intel-grid"><div className="shot-intel-block"><b>Pacing assessment</b><p>{shotIntelligence.pacing?.assessment || "Not provided."}</p>{(shotIntelligence.pacing?.gaps || []).map((x,i)=><small key={`g${i}`}>Gap: {x}</small>)}{(shotIntelligence.pacing?.overlaps || []).map((x,i)=><small key={`o${i}`}>Overlap: {x}</small>)}</div><div className="shot-intel-block"><b>Coverage gaps</b>{shotIntelligence.coverageGaps?.length ? <ul>{shotIntelligence.coverageGaps.map((x,i)=><li key={i}>{x}</li>)}</ul> : <p>No major coverage gaps identified.</p>}</div></div>

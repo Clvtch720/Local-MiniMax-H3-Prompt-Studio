@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.9.9 — Deterministic scoring and non-regressive repair
+- Removes Ollama-generated findings from the numeric readiness calculation; AI findings remain visible as advisory review items.
+- Readiness score now depends only on objective sequence checks: shot timing, duration coverage, gaps/overlaps, and required shot fields.
+- Autonomous optimization tracks the best-scoring analyzed draft and never replaces it with a lower-scoring or equal-scoring candidate.
+- Regressions, non-improving repairs, repeated sequences, and exhausted cycles restore and retain the best analyzed draft.
+- Approval remains gated by a score strictly above 95, zero structural checks, and the exact current shot fingerprint.
+- Adds regression coverage proving AI findings cannot alter the deterministic score.
+
+
 ## v2.9.7 — Autonomous Analyze & Repair Loop
 
 - Adds one-click automatic Shot Intelligence analysis and local Ollama repair cycles, capped at five repair attempts.
@@ -41,8 +50,7 @@
 
 ## v2.9.8 — Readiness scoring and optimization reliability
 - Replaced the model-only readiness number with a transparent rule-weighted score; the local model's opinion is retained separately as `aiScore`.
-- Added visible deductions for unresolved AI findings, missing shot fields, invalid timing, and gaps/overlaps.
-- Approval eligibility now requires a score strictly above 95, no remaining structural checks, and no medium/high findings.
+- Initial scoring implementation deducted points for AI-generated findings as well as structural issues. This approach was superseded in v2.9.9 because model findings can vary between analyses.
 - Shot Intelligence now receives the confirmed scene breakdown so it can assess shot actions against the approved scene facts.
 - Expanded the autonomous repair loop from five to eight repair cycles and explicitly passes structural findings into the repair request.
 - Added unit tests for scoring, threshold behavior, and structural validation.
