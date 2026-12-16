@@ -38,3 +38,11 @@
 - Accepted repairs clear shot approval and stale generated timeline prompts; the sequence must be reviewed and approved again.
 - Repair validation restricts editable fields and rejects invalid timing proposals.
 - Existing Shot Intelligence remains advisory and non-destructive.
+
+## v2.9.8 — Readiness scoring and optimization reliability
+- Replaced the model-only readiness number with a transparent rule-weighted score; the local model's opinion is retained separately as `aiScore`.
+- Added visible deductions for unresolved AI findings, missing shot fields, invalid timing, and gaps/overlaps.
+- Approval eligibility now requires a score strictly above 95, no remaining structural checks, and no medium/high findings.
+- Shot Intelligence now receives the confirmed scene breakdown so it can assess shot actions against the approved scene facts.
+- Expanded the autonomous repair loop from five to eight repair cycles and explicitly passes structural findings into the repair request.
+- Added unit tests for scoring, threshold behavior, and structural validation.

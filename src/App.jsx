@@ -503,7 +503,7 @@ export default function App() {
     try {
       const response = await fetch("/api/shot-intelligence", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, scenario, duration, shots: timeline, characterMap, propMap, storyBible, spatialMap })
+        body: JSON.stringify({ model, scenario, duration, scenes, shots: timeline, characterMap, propMap, storyBible, spatialMap })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Shot Intelligence review failed.");
@@ -518,7 +518,7 @@ export default function App() {
     if (!timeline.length) { setAutoRepairStatus("Add at least one shot before optimizing."); return; }
     if (!localStatus.ok) { setAutoRepairStatus("Ollama is not connected. Start Ollama and try again."); return; }
     if (shotSequenceLocked) { setAutoRepairStatus("This sequence is locked. Unlock it before running automatic optimization."); return; }
-    const maxCycles = 5;
+    const maxCycles = 8;
     let workingShots = timeline.map(shot => ({ ...shot }));
     const history = [];
     const seen = new Set([JSON.stringify(workingShots)]);
@@ -530,7 +530,7 @@ export default function App() {
         setAutoRepairStatus(`Analysis ${cycle + 1}: checking pacing, coverage, continuity and story actions…`);
         const analysisResponse = await fetch("/api/shot-intelligence", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model, scenario, duration, shots: workingShots, characterMap, propMap, storyBible, spatialMap })
+          body: JSON.stringify({ model, scenario, duration, scenes, shots: workingShots, characterMap, propMap, storyBible, spatialMap })
         });
         const analysisData = await analysisResponse.json();
         if (!analysisResponse.ok) throw new Error(analysisData.error || "Shot analysis failed.");
@@ -539,7 +539,7 @@ export default function App() {
         setAutoRepairHistory([...history]);
         setShotIntelligence(report);
         setShotIntelligenceFingerprint(createShotFingerprint({ scenario, scriptDraft, duration, timeline: workingShots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages }));
-        if (Number(report.overallScore) > 95) {
+        if (Number(report.overallScore) > 95 && report.approvalEligible === true) {
           const qualifiedFingerprint = createShotFingerprint({ scenario, scriptDraft, duration, timeline: workingShots, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages });
           setAutoRepairQualifiedFingerprint(qualifiedFingerprint);
           setTimeline(workingShots);
@@ -555,7 +555,7 @@ export default function App() {
         setAutoRepairStatus(`Score ${report.overallScore}/100. Repair cycle ${cycle + 1} of ${maxCycles}: preparing minimal corrections…`);
         const repairResponse = await fetch("/api/repair-shot-sequence", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model, scenario, duration, scenes, shots: workingShots, characterMap, propMap, storyBible, spatialMap, findings: report.findings || [] })
+          body: JSON.stringify({ model, scenario, duration, scenes, shots: workingShots, characterMap, propMap, storyBible, spatialMap, findings: [...(report.findings || []), ...(report.readinessChecks || []).map(check => ({ severity: "low", category: "structural", title: check.label, evidence: check.label, recommendation: `Correct this structural issue: ${check.label}` }))] })
         });
         const repairData = await repairResponse.json();
         if (!repairResponse.ok) throw new Error(repairData.error || "Automatic repair failed.");
@@ -1018,12 +1018,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.4</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.8</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.9.4</div>
+        <div className="sidebar-bottom">Production Studio · v2.9.8</div>
       </aside>
 
       <main className="main">
@@ -1195,7 +1195,7 @@ export default function App() {
               <div className="storyboard-sequence"><div className="storyboard-sequence-head"><div><h3>Storyboard sequence</h3><p>Chronological visual overview of every planned shot.</p></div><div className="production-export-actions"><button className="subtle-action" onClick={exportStoryboard}><Download size={14}/> Export HTML</button><button className="subtle-action" onClick={exportStoryboardPng}><ImagePlus size={14}/> Export PNG contact sheet</button><button className="subtle-action" onClick={exportProductionDossier}><Package size={14}/> Export production dossier</button><button className="subtle-action" onClick={exportShotListCsv}><ListOrdered size={14}/> Export shot-list CSV</button></div></div><div className="storyboard-grid">{[...timeline].sort((a,b)=>Number(a.start)-Number(b.start)).map((shot,i)=>{const linked=allImages.find(im=>im.id===shot.storyboardReferenceId);return <article className="storyboard-card" key={shot.id}><div className="storyboard-card-meta"><b>SHOT {String(i+1).padStart(2,'0')}</b><span>{shot.start}s–{shot.end}s</span></div><StoryboardFrame shot={shot} index={i} characterMap={characterMap} compact/><strong>{shot.coverageRole||shot.framing||'Unassigned coverage'}</strong><p>{shot.action}</p>{linked&&<div className="storyboard-linked-ref"><span>{linked.id} · {linked.name}</span>{linked.url&&<img className="storyboard-card-reference" src={linked.url} alt={`Visual reference ${linked.id}: ${linked.name}`}/>}</div>}</article>})}</div></div>
               <div className="shot-intelligence-panel">
                 <div className="shot-intelligence-head">
-                  <div><span className="eyebrow">V2.9 · LOCAL AI REVIEW</span><h3><Sparkles size={15}/> Shot Intelligence</h3><p>Automatically analyze and repair the unlocked shot draft for up to five cycles. The sequence becomes eligible for your approval only after the reported score is above 95/100. You always make the final approval decision.</p></div>
+                  <div><span className="eyebrow">V2.9 · LOCAL AI REVIEW</span><h3><Sparkles size={15}/> Shot Intelligence</h3><p>Automatically analyze and repair the unlocked shot draft for up to eight cycles. The score is rule-weighted and includes documented structural checks; AI opinion is shown separately. Approval requires a score above 95, no remaining structural checks, and no medium/high findings. You always make the final approval decision.</p></div>
                   <div className="shot-intelligence-actions"><button className="director-button" onClick={runAutonomousShotOptimization} disabled={autoRepairBusy || shotIntelligenceBusy || shotRepairBusy || !timeline.length || shotSequenceLocked}><WandSparkles size={14}/>{autoRepairBusy ? "Optimizing…" : "Auto Analyze & Repair"}</button><button className="subtle-action" onClick={runShotIntelligence} disabled={autoRepairBusy || shotIntelligenceBusy || shotRepairBusy || !timeline.length}><RefreshCw size={14}/>{shotIntelligenceBusy ? "Reviewing…" : "Analyze only"}</button></div>
                 </div>
                 {autoRepairStatus && <p className="shot-intelligence-status">{autoRepairStatus}</p>}
@@ -1204,7 +1204,8 @@ export default function App() {
                 {shotRepairStatus && <p className="shot-intelligence-status">{shotRepairStatus}</p>}
                 {shotRepairProposal && <div className="shot-repair-proposal"><div className="shot-repair-proposal-head"><b>Proposed shot repairs</b><span>{shotRepairProposal.repairs?.length || 0} affected shots</span></div><p>{shotRepairProposal.summary}</p>{shotRepairProposal.repairs?.length ? shotRepairProposal.repairs.map((repair, index) => { const current = timeline.find(shot => String(shot.id) === String(repair.id)); return <article className="shot-repair-item" key={`${repair.id}-${index}`}><b>Shot {repair.shotNumber}</b><p>{repair.reason}</p>{Object.entries(repair.changes || {}).map(([field, value]) => <div className="shot-repair-diff" key={field}><span>{field}</span><small>{String(current?.[field] ?? "(empty)")}</small><strong>→</strong><small>{String(value)}</small></div>)}</article>; }) : <p>No safe changes were proposed. Your shot sequence remains unchanged.</p>}{shotRepairProposal.unresolved?.length > 0 && <div className="shot-repair-unresolved"><b>Needs your attention</b><ul>{shotRepairProposal.unresolved.map((item,index)=><li key={index}>{item}</li>)}</ul></div>}{shotRepairProposal.repairs?.length > 0 && <div className="shot-repair-actions"><button className="director-button" onClick={applyShotRepairProposal}>Accept and apply repairs</button><button className="subtle-action" onClick={() => { setShotRepairProposal(null); setShotRepairStatus("Repair proposal dismissed. Your shots were not changed."); }}>Dismiss proposal</button></div>}</div>}
                 {shotIntelligence && <div className="shot-intelligence-results">
-                  <div className="shot-score"><strong>{shotIntelligence.overallScore}<small>/100</small></strong><div><b>Production-readiness score</b><p>{shotIntelligence.summary}</p></div></div>
+                  <div className="shot-score"><strong>{shotIntelligence.overallScore}<small>/100</small></strong><div><b>Rule-weighted production-readiness score</b><p>{shotIntelligence.summary}</p><small>Local AI opinion: {shotIntelligence.aiScore ?? "Not available"}/100 · {shotIntelligence.approvalEligible ? "Approval criteria satisfied" : "Further correction required"}</small></div></div>
+                  {shotIntelligence.readinessChecks?.length > 0 && <div className="shot-intel-block"><b>Readiness checks still failing</b><ul>{shotIntelligence.readinessChecks.map((check,i)=><li key={i}>{check.label} · −{check.penalty} points</li>)}</ul></div>}
                   {shotIntelligence.strengths?.length > 0 && <div className="shot-intel-block"><b>What is working</b><ul>{shotIntelligence.strengths.map((item,i)=><li key={i}>{item}</li>)}</ul></div>}
                   <div className="shot-intel-grid"><div className="shot-intel-block"><b>Pacing assessment</b><p>{shotIntelligence.pacing?.assessment || "Not provided."}</p>{(shotIntelligence.pacing?.gaps || []).map((x,i)=><small key={`g${i}`}>Gap: {x}</small>)}{(shotIntelligence.pacing?.overlaps || []).map((x,i)=><small key={`o${i}`}>Overlap: {x}</small>)}</div><div className="shot-intel-block"><b>Coverage gaps</b>{shotIntelligence.coverageGaps?.length ? <ul>{shotIntelligence.coverageGaps.map((x,i)=><li key={i}>{x}</li>)}</ul> : <p>No major coverage gaps identified.</p>}</div></div>
                   <div className="shot-intel-findings"><b>Findings ({shotIntelligence.findings?.length || 0})</b>{shotIntelligence.findings?.length ? shotIntelligence.findings.map((item,i)=><article className={`shot-intel-finding ${item.severity}`} key={`${item.shotNumber}-${i}`}><div><span>{item.severity.toUpperCase()}</span><b>{item.title}</b><small>{item.shotNumber ? `Shot ${String(item.shotNumber).padStart(2,"0")}` : "Sequence-wide"} · {item.category}</small></div><p>{item.evidence}</p><p className="shot-intel-recommendation">Recommendation: {item.recommendation}</p></article>) : <p className="shot-intel-clear">No material issues were returned. Still review the sequence before production.</p>}</div>

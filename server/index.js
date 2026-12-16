@@ -1,4 +1,5 @@
 import { buildPromptContinuityContext } from "../src/prompt-continuity.js";
+import { calculateReadinessScore } from "../src/readiness-score.js";
 import express from "express";
 
 const app = express();
@@ -249,7 +250,7 @@ app.post("/api/repair-scene", async (req, res) => {
 
 
 app.post("/api/shot-intelligence", async (req, res) => {
-  const { model, scenario = "", duration = 8, shots = [], characterMap = [], propMap = [], storyBible = {}, spatialMap = {} } = req.body || {};
+  const { model, scenario = "", duration = 8, scenes = [], shots = [], characterMap = [], propMap = [], storyBible = {}, spatialMap = {} } = req.body || {};
   if (!Array.isArray(shots) || shots.length < 1) return res.status(400).json({ error: "Add at least one shot before running Shot Intelligence." });
   if (shots.length > 60) return res.status(400).json({ error: "Shot Intelligence supports up to 60 shots per review." });
   const selectedModel = String(model || DEFAULT_MODEL).trim();
@@ -262,23 +263,28 @@ app.post("/api/shot-intelligence", async (req, res) => {
     eyelineTarget: String(shot.eyelineTarget || ""), blocking: String(shot.blocking || "").slice(0, 700),
     screenDirection: String(shot.screenDirection || "").slice(0, 500), transition: String(shot.transition || ""),
     dialogue: String(shot.dialogue || "").slice(0, 500), storyboardReferenceId: String(shot.storyboardReferenceId || ""),
-    storyboardNotes: String(shot.storyboardNotes || "").slice(0, 500), characterStates: shot.characterStates || {}, propStates: shot.propStates || {}
+    storyboardNotes: String(shot.storyboardNotes || "").slice(0, 500), sceneAssignment: String(shot.sceneAssignment || "").slice(0, 300), characterStates: shot.characterStates || {}, propStates: shot.propStates || {}
   }));
-  const system = `You are a senior film director, editor, cinematographer and script supervisor. Review a proposed shot sequence for production readiness. Base every finding ONLY on supplied project data. Do not invent story facts or claim to have seen reference images; image tokens are labels only. Distinguish objective errors from creative preferences. Return ONLY valid JSON with this exact shape: {"overallScore":0,"summary":"...","strengths":["..."],"pacing":{"assessment":"...","totalCoveredSeconds":0,"gaps":["..."],"overlaps":["..."]},"coverageGaps":["..."],"findings":[{"severity":"high|medium|low","category":"continuity|coverage|composition|pacing|clarity|axis|transition","shotNumber":1,"title":"...","evidence":"Quote or name the supplied field that supports this finding.","recommendation":"Specific, actionable recommendation; do not silently rewrite the shot."}],"nextActions":["..."]}. Score 0-100 based on internal consistency and completeness, not artistic merit. Check: time ranges, chronological order, gaps/overlaps, missing action/framing/camera/coverage, repeated framing or camera moves where variety is needed, screen direction and 180-degree axis conflicts, unclear blocking/eyelines, character/prop state continuity, reverse-shot pairing, transition logic, and whether coverage is proportionate to the scene. Do not penalize intentional repetition when it supports continuity. Keep findings concise, maximum 18. If there are no issues, return an empty findings array and say so. Evidence must cite supplied shot numbers and fields. Recommendations are advisory and must not change the story.`;
+  const system = `You are a senior film director, editor, cinematographer and script supervisor. Review a proposed shot sequence for production readiness. Base every finding ONLY on supplied project data. Do not invent story facts or claim to have seen reference images; image tokens are labels only. Distinguish objective errors from creative preferences. Return ONLY valid JSON with this exact shape: {"overallScore":0,"summary":"...","strengths":["..."],"pacing":{"assessment":"...","totalCoveredSeconds":0,"gaps":["..."],"overlaps":["..."]},"coverageGaps":["..."],"findings":[{"severity":"high|medium|low","category":"continuity|coverage|composition|pacing|clarity|axis|transition","shotNumber":1,"title":"...","evidence":"Quote or name the supplied field that supports this finding.","recommendation":"Specific, actionable recommendation; do not silently rewrite the shot."}],"nextActions":["..."]}. Give an advisory aiScore from 0-100 based on internal consistency and completeness, not artistic merit. Check: time ranges, chronological order, gaps/overlaps, missing action/framing/camera/coverage, repeated framing or camera moves where variety is needed, screen direction and 180-degree axis conflicts, unclear blocking/eyelines, character/prop state continuity, reverse-shot pairing, transition logic, and whether coverage is proportionate to the scene. Do not penalize intentional repetition when it supports continuity. Keep findings concise, maximum 18. If there are no issues, return an empty findings array and say so. Evidence must cite supplied shot numbers and fields. Recommendations are advisory and must not change the story. Return the AI score in overallScore; the server separately computes a transparent rule-weighted readiness score.`;
   try {
     const raw = await ollamaChat({ model: selectedModel, messages: [
       { role: "system", content: system },
-      { role: "user", content: JSON.stringify({ scenario: String(scenario).slice(0, 5000), targetDurationSeconds: Number(duration), shots: safeShots, characterMap, propMap, storyBible, spatialMap }, null, 2) }
+      { role: "user", content: JSON.stringify({ scenario: String(scenario).slice(0, 5000), confirmedScenes: Array.isArray(scenes) ? scenes.slice(0, 30).map(scene => ({ id: scene.id, title: scene.title, description: scene.description, location: scene.location, time: scene.time, props: scene.props, costumes: scene.costumes })) : [], targetDurationSeconds: Number(duration), shots: safeShots, characterMap, propMap, storyBible, spatialMap }, null, 2) }
     ], options: { temperature: 0.15 }, keep_alive: "5m", format: "json" });
     let report;
     try { report = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
     catch { throw new Error("The local model returned an invalid Shot Intelligence report. Try again."); }
-    report.overallScore = Math.max(0, Math.min(100, Number(report.overallScore) || 0));
+    report.aiScore = Math.max(0, Math.min(100, Number(report.overallScore) || 0));
     report.strengths = Array.isArray(report.strengths) ? report.strengths.slice(0, 8).map(x => String(x).slice(0, 500)) : [];
     report.coverageGaps = Array.isArray(report.coverageGaps) ? report.coverageGaps.slice(0, 12).map(x => String(x).slice(0, 500)) : [];
     report.nextActions = Array.isArray(report.nextActions) ? report.nextActions.slice(0, 8).map(x => String(x).slice(0, 500)) : [];
     report.findings = Array.isArray(report.findings) ? report.findings.slice(0, 18).map(f => ({ severity: ["high","medium","low"].includes(f.severity) ? f.severity : "low", category: String(f.category || "clarity").slice(0, 40), shotNumber: Math.max(0, Math.min(safeShots.length, Number(f.shotNumber) || 0)), title: String(f.title || "Review item").slice(0, 160), evidence: String(f.evidence || "").slice(0, 500), recommendation: String(f.recommendation || "").slice(0, 700) })) : [];
     if (!report.pacing || typeof report.pacing !== "object") report.pacing = { assessment: "Not assessed", totalCoveredSeconds: 0, gaps: [], overlaps: [] };
+    const readiness = calculateReadinessScore({ shots: safeShots, duration, findings: report.findings });
+    report.overallScore = readiness.score;
+    report.readinessChecks = readiness.checks;
+    report.approvalEligible = readiness.eligible;
+    report.scoreMethod = "Transparent rule-weighted score: 100 minus documented structural and AI finding penalties. AI opinion is shown separately.";
     res.json({ report, model: selectedModel, provider: "ollama" });
   } catch (error) {
     const message = error.message || "Shot Intelligence review failed.";
@@ -301,7 +307,7 @@ app.post("/api/repair-shot-sequence", async (req, res) => {
     storyboardNotes: String(shot.storyboardNotes || "").slice(0, 500), visibleCharacters: String(shot.visibleCharacters || ""),
     characterStates: shot.characterStates || {}, propStates: shot.propStates || {}
   }));
-  const system = `You are a careful film editor and script supervisor. Propose minimal repairs to the EXISTING shot sequence using only the supplied story, confirmed scene breakdown, Story Bible, cast, props, spatial map and findings. Confirmed scene locations and descriptions are authoritative; never replace a bedroom with a reception hall or import geography from another scene. Do not invent story events, characters, props, locations, dialogue, wardrobe, or outcomes. Preserve shot count, shot IDs, scene order, character identity, prop ownership, established geography, and the original story intent. Repair only fields that need correction. For a pacing overlap, make adjacent shots serve distinct visual beats; do not remove a story beat. Keep time ranges valid, chronological, within target duration, and avoid overlaps unless explicitly motivated. Keep all unchanged fields out of changes. Only use these editable fields: ${allowed.join(", ")}. Return ONLY JSON: {"repairs":[{"id":"existing shot id as string","changes":{"action":"..."},"reason":"why this change is needed"}],"summary":"brief summary","unresolved":["issues that cannot safely be fixed from supplied evidence"]}. repairs may be empty. Do not return full replacement shots. Do not change IDs or shot count. If a finding is merely a creative preference, do not repair it.`;
+  const system = `You are a careful film editor and script supervisor. Propose minimal repairs to the EXISTING shot sequence using only the supplied story, confirmed scene breakdown, Story Bible, cast, props, spatial map and findings. Confirmed scene locations and descriptions are authoritative; never replace a bedroom with a reception hall or import geography from another scene. Do not invent story events, characters, props, locations, dialogue, wardrobe, or outcomes. Preserve shot count, shot IDs, scene order, character identity, prop ownership, established geography, and the original story intent. Repair only fields that need correction. For every actionable finding supplied, you MUST propose at least one minimal correction to the affected existing shot. Do not return an empty repairs array while actionable findings remain. For a pacing overlap, make adjacent shots serve distinct visual beats; do not remove a story beat. Keep time ranges valid, chronological, within target duration, and avoid overlaps unless explicitly motivated. Keep all unchanged fields out of changes. Only use these editable fields: ${allowed.join(", ")}. Return ONLY JSON: {"repairs":[{"id":"existing shot id as string","changes":{"action":"..."},"reason":"why this change is needed"}],"summary":"brief summary","unresolved":["issues that cannot safely be fixed from supplied evidence"]}. repairs may be empty. Do not return full replacement shots. Do not change IDs or shot count. If a finding is merely a creative preference, do not repair it.`;
   try {
     const raw = await ollamaChat({ model: selectedModel, messages: [
       { role: "system", content: system },
