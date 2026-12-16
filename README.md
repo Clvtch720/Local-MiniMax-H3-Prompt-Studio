@@ -1,6 +1,14 @@
-# MiniMax H3 Prompt Studio v1.4
+# MiniMax H3 Prompt Studio v1.5
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
+
+## What's new in v1.5
+
+- Add a per-shot cinematic coverage plan: master/establishing, two-shot, over-the-shoulder, single, reaction, insert, cutaway, POV, or neutral transition.
+- Record the camera side of the 180-degree axis, visible characters, focus subject, eyeline target, and optional reverse-shot partner.
+- Use **Auto-plan camera coverage** to fill only unassigned fields with editable heuristic suggestions based on each shot's action and framing.
+- The continuity inspector flags unexplained axis crossings, missing reverse-shot partners, and paired reverse shots assigned to the same axis side.
+- Local Ollama prompt instructions now preserve coverage intent and eyeline continuity without inventing extra shots or moving the room geography.
 
 ## What's new in v1.4
 
