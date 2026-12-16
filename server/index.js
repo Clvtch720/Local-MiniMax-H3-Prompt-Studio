@@ -8,11 +8,11 @@ const DEFAULT_VISION_MODEL = process.env.OLLAMA_VISION_MODEL || "qwen2.5vl:3b";
 
 app.use(express.json({ limit: "50mb" }));
 
-async function ollamaChat({ model, messages, options, keep_alive }) {
+async function ollamaChat({ model, messages, options, keep_alive, format }) {
   const response = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, stream: false, options, keep_alive })
+    body: JSON.stringify({ model, messages, stream: false, options, keep_alive, ...(format ? { format } : {}) })
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Ollama request failed with HTTP ${response.status}.`);
@@ -39,6 +39,61 @@ app.get("/api/health", async (_req, res) => {
       provider: "ollama",
       error: `Cannot reach Ollama at ${OLLAMA_URL}. Start Ollama and try again.`
     });
+  }
+});
+
+
+app.post("/api/auto-direct", async (req, res) => {
+  const { scenario, duration = 8, aspect = "9:16", resolution = "1080p", model, visionModel, images = [] } = req.body || {};
+  if (!String(scenario || "").trim()) return res.status(400).json({ error: "Enter a scenario before asking the AI Director to plan it." });
+  if (!Array.isArray(images) || images.length > 12) return res.status(400).json({ error: "Please use no more than 12 images." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const selectedVisionModel = String(visionModel || DEFAULT_VISION_MODEL).trim();
+  try {
+    const imageDescriptions = [];
+    for (const image of images) {
+      if (!image?.base64 || !image?.id) continue;
+      if (image.base64.length > 12_000_000) throw new Error(`${image.name || image.id} is too large after resizing.`);
+      const roleLabel = image.role === "start" ? "opening/start frame" : image.role === "final" ? "ending/final frame" : `${image.category || "general"} reference`;
+      const description = await ollamaChat({
+        model: selectedVisionModel,
+        messages: [{ role: "user", content: `You are preparing a visual production plan. Analyze this image only for visible facts. Reference token: ${image.id}. File: ${image.name}. Slot: ${roleLabel}. User role: ${image.referenceRole || roleLabel}. Authority: ${image.authority || "Supporting reference"}. Scope: ${image.appliesTo || "Not specified"}. Notes: ${image.usageNotes || "None"}. Identify visible people/objects, spatial layout, composition, lighting, colors, and continuity anchors relevant to this role. Do not guess identities or unseen facts.`, images: [image.base64] }],
+        options: { temperature: 0.2 }, keep_alive: 0
+      });
+      imageDescriptions.push({ id: image.id, name: image.name, slot: roleLabel, category: image.category, role: image.referenceRole, authority: image.authority, appliesTo: image.appliesTo, description });
+    }
+    const system = `You are an expert film director, cinematographer, script supervisor and MiniMax H3 prompt engineer. Convert the supplied scenario and visual reference analysis into a complete, internally consistent production plan. Return ONLY valid JSON, no markdown.
+Rules: preserve the user's scenario and all essential actions; do not invent plot events, dialogue, characters, props or locations. Make creative choices for unspecified technical details, including duration (choose from 4, 5, 6, 8, 10, 12, 15 seconds), aspect ratio (9:16, 16:9, 1:1, 4:3, 3:4), and resolution (720p or 1080p; choose 1080p unless a clear reason suggests otherwise). Treat the user-selected values as preferences, not mandatory constraints. Allocate every shot a contiguous chronological time range covering 0 to your chosen duration with no gaps/overlaps (last end equals duration). Use concise but actionable camera and blocking directions. Set coverageRole from Master / establishing, Wide master, Two-shot, Over-the-shoulder A to B, Over-the-shoulder B to A, Single / close-up, Reaction shot, Detail / insert, Cutaway, POV, Neutral transition. Set cameraAxisSide from Side A of 180° axis, Side B of 180° axis, On-axis / neutral, High / low neutral angle, Motivated axis crossing. Keep the 180-degree axis coherent. Use exact supplied Picture tokens only. Map characters and props to references only when evidence supports it; otherwise leave referenceId empty. Start and final frame references are endpoints, not character identity references. If both endpoints exist, plan a plausible visual transition without changing unrelated designs. Choose visualStyle exactly from Cinematic realism, Historical drama, Photorealistic, Anime, Stylized 3D, Documentary, Custom / scenario-led. Choose cameraDirection exactly from Choose automatically, Wide establishing shot, Medium shot, Close-up, Tracking shot, Dolly in, Pan left / right, Static camera, Over-the-shoulder. Choose motionDirection exactly from Natural, physically believable movement, Slow and deliberate movement, Dynamic cinematic movement, Subtle expressions and gestures, Custom / scenario-led. Choose audioMode exactly from Diegetic ambience and synchronized sound effects, Dialogue, ambience, and synchronized sound effects, Music-led cinematic soundscape, Silent video / no audio direction, Custom audio direction. Keep environment and character locks enabled when references exist. Avoid overcomplicated coverage for very short videos. The storyboard is a planning aid, not a guarantee of renderer behavior.
+JSON shape:
+{"projectName":"...","durationSeconds":8,"aspectRatio":"16:9","resolutionTarget":"1080p","referenceAssignments":[{"id":"<Picture1>","referenceRole":"...","authority":"Primary authority or Supporting reference or Inspiration only","appliesTo":"...","usageNotes":"..."}],"visualStyle":"...","cameraDirection":"...","motionDirection":"...","sceneSummary":"...","styleOpening":"...","audioMode":"...","soundscape":"...","music":"...","keepCharacters":true,"keepEnvironment":true,"lockEnvironment":true,"lockWardrobe":true,"propContinuity":"...","characters":[{"id":1,"name":"...","role":"...","referenceId":"<Picture1> or empty","continuity":"...","homeZone":"...","facing":"..."}],"props":[{"id":1,"name":"...","owner":"...","referenceId":"...","handling":"..."}],"spatialMap":{"orientation":"...","anchor":"...","preserveBackground":true},"shots":[{"id":1,"start":0,"end":2,"action":"...","cameraAngle":"...","framing":"...","cameraMove":"...","screenDirection":"...","blocking":"...","transition":"Cut","dialogue":"","coverageRole":"...","cameraAxisSide":"Side A of 180° axis","visibleCharacters":"...","focusSubject":"...","eyelineTarget":"...","reversePairId":"","sceneAssignment":"...","storyboardReferenceId":"<PictureN> or empty","storyboardNotes":"...","characterStates":{},"propStates":{}}]}
+Use IDs as integers starting at 1. Output no extra keys outside this structure.`;
+    const user = { scenario, requested_video: { duration_seconds: Number(duration), aspect_ratio: aspect, resolution_target: resolution }, analyzed_references: imageDescriptions, start_frame_token: images.find(x => x.role === "start")?.id || "", end_frame_token: images.find(x => x.role === "final")?.id || "", instruction: "Make all reasonable production decisions automatically. The user wants to provide only the scenario and images; populate the entire project plan." };
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(user, null, 2) }], options: { temperature: 0.35 }, keep_alive: "5m", format: "json" });
+    let plan;
+    try { const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""); plan = JSON.parse(clean); }
+    catch { throw new Error("The local model did not return a valid structured plan. Try again or use a smaller/stronger local model."); }
+    if (!Array.isArray(plan.shots) || !plan.shots.length) throw new Error("The AI Director returned no shot plan. Try again.");
+    if (plan.shots.length > 12) plan.shots = plan.shots.slice(0, 12);
+    const allowedDurations = [4, 5, 6, 8, 10, 12, 15];
+    const proposedDuration = Number(plan.durationSeconds);
+    const total = allowedDurations.includes(proposedDuration) ? proposedDuration : (allowedDurations.includes(Number(duration)) ? Number(duration) : 8);
+    if (!["9:16", "16:9", "1:1", "4:3", "3:4"].includes(plan.aspectRatio)) plan.aspectRatio = aspect;
+    if (!["720p", "1080p"].includes(plan.resolutionTarget)) plan.resolutionTarget = resolution;
+    plan.durationSeconds = total;
+    const weights = plan.shots.map(shot => Math.max(0.25, Number(shot.end) - Number(shot.start) || 1));
+    const weightTotal = weights.reduce((a,b) => a+b, 0);
+    let cursor = 0;
+    plan.shots = plan.shots.map((shot, index) => {
+      const start = Number(cursor.toFixed(2));
+      const end = index === plan.shots.length - 1 ? total : Number((cursor + total * weights[index] / weightTotal).toFixed(2));
+      cursor = end;
+      return { ...shot, id: Number(shot.id) || index + 1, start, end };
+    });
+    plan.durationSeconds = total;
+    res.json({ plan, imageDescriptions, model: selectedModel, visionModel: selectedVisionModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Local AI Director planning failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
   }
 });
 
