@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.9.7 — Autonomous Analyze & Repair Loop
+
+- Adds one-click automatic Shot Intelligence analysis and local Ollama repair cycles, capped at five repair attempts.
+- Re-analyzes after each applied repair and stops when the reported production-readiness score is strictly above 95/100.
+- Stops safely when no safe repair is proposed, a repair repeats an earlier sequence, a request fails, or the cycle limit is reached.
+- Displays cycle history, scores, finding counts, and the reason optimization stopped.
+- Requires the successful optimization result to match the exact current shot fingerprint before approval is enabled; manual edits invalidate eligibility.
+- Keeps final creative approval with the user and refuses to run the optimizer on an already locked sequence.
+- Adds automated regression tests for bounded cycles, stop conditions, fingerprint-bound approval, and lock protection.
+
 ## v2.9.4 — Browser draft persistence hardening
 
 - Store the active working draft in IndexedDB instead of relying only on localStorage.

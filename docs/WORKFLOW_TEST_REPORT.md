@@ -36,3 +36,13 @@
 - `node --check server/index.js` passes.
 - Vite/React production build was not verified because dependency installation timed out in this environment.
 - Live Ollama repair quality and browser interaction remain to be tested on the user's Windows machine.
+
+
+## v2.9.7 automated regression checks
+
+- Autonomous analyze/repair loop is bounded to five repair cycles.
+- Loop stops on score above 95, no safe repairs, repeated result, cycle limit, or request failure.
+- Approval requires a score above 95 tied to the exact current shot fingerprint and a successful automatic optimization run.
+- Optimizer refuses to run against a locked sequence.
+- Full automated test suite: 29 passed, 0 failed.
+- Browser runtime, real Ollama repair quality, and production build remain to be verified on Windows.
