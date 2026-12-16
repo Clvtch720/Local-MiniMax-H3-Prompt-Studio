@@ -246,6 +246,44 @@ app.post("/api/repair-scene", async (req, res) => {
 
 
 
+app.post("/api/shot-intelligence", async (req, res) => {
+  const { model, scenario = "", duration = 8, shots = [], characterMap = [], propMap = [], storyBible = {}, spatialMap = {} } = req.body || {};
+  if (!Array.isArray(shots) || shots.length < 1) return res.status(400).json({ error: "Add at least one shot before running Shot Intelligence." });
+  if (shots.length > 60) return res.status(400).json({ error: "Shot Intelligence supports up to 60 shots per review." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const safeShots = shots.map((shot, index) => ({
+    shotNumber: index + 1, id: String(shot.id ?? index + 1), start: Number(shot.start), end: Number(shot.end),
+    action: String(shot.action || "").slice(0, 1200), framing: String(shot.framing || ""),
+    cameraAngle: String(shot.cameraAngle || ""), cameraMove: String(shot.cameraMove || ""),
+    coverageRole: String(shot.coverageRole || ""), cameraAxisSide: String(shot.cameraAxisSide || ""),
+    visibleCharacters: String(shot.visibleCharacters || ""), focusSubject: String(shot.focusSubject || ""),
+    eyelineTarget: String(shot.eyelineTarget || ""), blocking: String(shot.blocking || "").slice(0, 700),
+    screenDirection: String(shot.screenDirection || "").slice(0, 500), transition: String(shot.transition || ""),
+    dialogue: String(shot.dialogue || "").slice(0, 500), storyboardReferenceId: String(shot.storyboardReferenceId || ""),
+    storyboardNotes: String(shot.storyboardNotes || "").slice(0, 500), characterStates: shot.characterStates || {}, propStates: shot.propStates || {}
+  }));
+  const system = `You are a senior film director, editor, cinematographer and script supervisor. Review a proposed shot sequence for production readiness. Base every finding ONLY on supplied project data. Do not invent story facts or claim to have seen reference images; image tokens are labels only. Distinguish objective errors from creative preferences. Return ONLY valid JSON with this exact shape: {"overallScore":0,"summary":"...","strengths":["..."],"pacing":{"assessment":"...","totalCoveredSeconds":0,"gaps":["..."],"overlaps":["..."]},"coverageGaps":["..."],"findings":[{"severity":"high|medium|low","category":"continuity|coverage|composition|pacing|clarity|axis|transition","shotNumber":1,"title":"...","evidence":"Quote or name the supplied field that supports this finding.","recommendation":"Specific, actionable recommendation; do not silently rewrite the shot."}],"nextActions":["..."]}. Score 0-100 based on internal consistency and completeness, not artistic merit. Check: time ranges, chronological order, gaps/overlaps, missing action/framing/camera/coverage, repeated framing or camera moves where variety is needed, screen direction and 180-degree axis conflicts, unclear blocking/eyelines, character/prop state continuity, reverse-shot pairing, transition logic, and whether coverage is proportionate to the scene. Do not penalize intentional repetition when it supports continuity. Keep findings concise, maximum 18. If there are no issues, return an empty findings array and say so. Evidence must cite supplied shot numbers and fields. Recommendations are advisory and must not change the story.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [
+      { role: "system", content: system },
+      { role: "user", content: JSON.stringify({ scenario: String(scenario).slice(0, 5000), targetDurationSeconds: Number(duration), shots: safeShots, characterMap, propMap, storyBible, spatialMap }, null, 2) }
+    ], options: { temperature: 0.15 }, keep_alive: "5m", format: "json" });
+    let report;
+    try { report = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model returned an invalid Shot Intelligence report. Try again."); }
+    report.overallScore = Math.max(0, Math.min(100, Number(report.overallScore) || 0));
+    report.strengths = Array.isArray(report.strengths) ? report.strengths.slice(0, 8).map(x => String(x).slice(0, 500)) : [];
+    report.coverageGaps = Array.isArray(report.coverageGaps) ? report.coverageGaps.slice(0, 12).map(x => String(x).slice(0, 500)) : [];
+    report.nextActions = Array.isArray(report.nextActions) ? report.nextActions.slice(0, 8).map(x => String(x).slice(0, 500)) : [];
+    report.findings = Array.isArray(report.findings) ? report.findings.slice(0, 18).map(f => ({ severity: ["high","medium","low"].includes(f.severity) ? f.severity : "low", category: String(f.category || "clarity").slice(0, 40), shotNumber: Math.max(0, Math.min(safeShots.length, Number(f.shotNumber) || 0)), title: String(f.title || "Review item").slice(0, 160), evidence: String(f.evidence || "").slice(0, 500), recommendation: String(f.recommendation || "").slice(0, 700) })) : [];
+    if (!report.pacing || typeof report.pacing !== "object") report.pacing = { assessment: "Not assessed", totalCoveredSeconds: 0, gaps: [], overlaps: [] };
+    res.json({ report, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Shot Intelligence review failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/optimize-cinematic-prompt", async (req, res) => {
   const { model, mode = "Text-to-video", prompt = "", description = "", scene = {}, cameraDirection = {}, storyBible = {}, characterMap = [], propMap = [], referenceImagePresent = false, referenceSummary = [] } = req.body || {};
   if (!String(prompt || description || "").trim()) return res.status(400).json({ error: "Provide a scene prompt or description to optimize." });

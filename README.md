@@ -1,4 +1,14 @@
-# MiniMax H3 Prompt Studio v2.7
+# MiniMax H3 Prompt Studio v2.8
+
+## v2.8 — AI Shot Intelligence & Storyboard Review
+
+- Adds a local Ollama shot-sequence review endpoint (`POST /api/shot-intelligence`).
+- Reviews timing, pacing gaps/overlaps, shot coverage, framing repetition, camera direction, 180-degree axis, blocking, eyelines, transitions, and character/prop continuity.
+- Produces a 0–100 advisory production-readiness score, strengths, coverage gaps, prioritized findings with evidence, and suggested next actions.
+- Every finding is tied to supplied shot fields; the model is instructed not to invent story facts or claim to have inspected image tokens.
+- Review is non-destructive: no shot is changed unless the user edits it manually.
+- Adds a responsive results panel with severity levels and sequence-wide feedback.
+- Uses the configured local Ollama text model; no cloud AI service is added.
 
 ## v2.7 — Script-to-Storyboard Scene Breakdown
 
