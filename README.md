@@ -1,4 +1,15 @@
-# MiniMax H3 Prompt Studio v2.4
+# MiniMax H3 Prompt Studio v2.5
+
+## v2.5 — AI Character & Visual Identity Lock
+
+- Adds a dedicated **AI Character & Visual Identity Lock** panel.
+- Analyzes up to 8 selected character/wardrobe reference images per audit with the configured local Ollama vision model.
+- Extracts visible identity anchors, wardrobe, hairstyle, accessories, injuries/physical state, and uncertainty notes.
+- Compares visual profiles against the Character Map, Story Bible, and generated scene prompts using the configured local Ollama text model.
+- Reports severity-ranked findings with affected characters/scenes/references and suggested corrections.
+- Respects reference authority and declared scope; inspiration-only images are not treated as binding canon.
+- The audit is advisory and read-only. It does not edit prompts, perform biometric face recognition, or guarantee video-generator identity preservation.
+- Adds `POST /api/visual-identity-audit`. The endpoint uses only the local Ollama text and vision models; no cloud AI API is introduced.
 
 ## v2.4 — AI Scene Repair & Auto-Continuity Correction
 

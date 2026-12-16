@@ -131,3 +131,25 @@
 .scene-repair-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .scene-repair-preview-head>div{display:flex;gap:8px;flex-wrap:wrap}
 .scene-repair-preview ul{margin:0;padding-left:20px;color:var(--muted,#aaa)}
+
+
+/* v2.5 — AI Character & Visual Identity Lock */
+.identity-lock-card { border-color: rgba(135, 154, 255, .24); }
+.identity-audit-results { display: grid; gap: 14px; margin-top: 16px; }
+.audit-summary, .identity-profile, .identity-issue {
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 12px; padding: 14px; background: var(--panel, rgba(255,255,255,.025));
+}
+.audit-summary b { display: inline-block; margin-bottom: 5px; }
+.audit-summary p, .identity-profile p, .identity-issue p { margin: 7px 0 0; line-height: 1.55; }
+.identity-profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.identity-profile { display: flex; flex-direction: column; gap: 5px; }
+.identity-profile small, .identity-issue small { color: var(--muted, #999); }
+.identity-issues { display: grid; gap: 10px; }
+.identity-issues h3 { margin: 4px 0; font-size: 15px; }
+.identity-issue > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.identity-issue > div span { font-size: 10px; letter-spacing: .08em; opacity: .75; }
+.identity-issue.severity-high { border-left: 3px solid #e46b6b; }
+.identity-issue.severity-medium { border-left: 3px solid #d9a441; }
+.identity-issue.severity-low { border-left: 3px solid #7c9bd6; }
+@media (max-width: 640px) { .identity-issue > div { align-items: flex-start; flex-direction: column; gap: 4px; } }
