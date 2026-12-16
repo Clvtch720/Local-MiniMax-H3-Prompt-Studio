@@ -1,4 +1,12 @@
-# MiniMax H3 Prompt Studio v2.6
+# MiniMax H3 Prompt Studio v2.7
+
+## v2.7 — Script-to-Storyboard Scene Breakdown
+
+- Adds a local Ollama screenplay/story-outline breakdown endpoint (`POST /api/breakdown-script`).
+- Converts a pasted script into a chronological draft of up to 30 scenes with title, action, location, time, estimated duration, costume/prop continuity, and transition notes.
+- Shows a reviewable scene breakdown before applying it; existing scenes are preserved until the user explicitly applies the draft.
+- Enforces source-faithful extraction: the model is instructed not to invent characters, plot events, dialogue, locations, wardrobe changes, or props. Unknown facts remain unspecified.
+- Includes input-size limits, output validation, duration bounds, and local-only Ollama processing.
 
 ## v2.6 — AI Cinematic Prompt Intelligence & Camera Director
 

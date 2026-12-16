@@ -180,3 +180,24 @@
 .finding-level.medium { color:#e9bd68; background:rgba(217,164,65,.13); }
 .finding-level.low { color:#9cb5e8; background:rgba(124,155,214,.13); }
 @media(max-width:640px) { .cinematic-controls-grid { grid-template-columns:1fr; } .cinematic-rule-strip span { font-size:10px; } }
+
+
+/* v2.7 — script-to-scenes importer */
+.script-breakdown-panel{margin:18px 0 22px;padding:16px;border:1px solid rgba(166,145,255,.28);border-radius:14px;background:linear-gradient(145deg,rgba(105,83,170,.10),rgba(28,30,43,.65));}
+.script-breakdown-heading,.script-breakdown-preview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.script-breakdown-heading b,.script-breakdown-preview-head b{display:block;font-size:14px;color:#eeeafc}
+.script-breakdown-heading small{display:block;margin-top:4px;color:#a8a4b8;font-size:12px;line-height:1.5}
+.local-only-tag{flex:none;padding:5px 8px;border:1px solid rgba(110,210,167,.35);border-radius:20px;color:#91dfbd;font-size:9px;font-weight:800;letter-spacing:.1em}
+.script-breakdown-input{width:100%;min-height:145px;resize:vertical;margin-top:13px;padding:12px 13px;border:1px solid #414052;border-radius:10px;background:#151621;color:#f0edf9;font:inherit;font-size:13px;line-height:1.55;outline:none}
+.script-breakdown-input:focus{border-color:#9c8ae8;box-shadow:0 0 0 3px rgba(156,138,232,.12)}
+.script-breakdown-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:10px}
+.script-breakdown-actions>span{color:#9995a9;font-size:11px;line-height:1.4}
+.script-breakdown-preview{margin-top:15px;padding-top:14px;border-top:1px solid #383647}
+.script-breakdown-preview-head{align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.script-breakdown-preview-head>div{display:flex;gap:7px;flex-wrap:wrap}
+.script-scene-preview{padding:11px 12px;margin-top:8px;border:1px solid #393747;border-radius:9px;background:rgba(15,16,24,.65)}
+.script-scene-preview>b,.script-scene-preview>small{display:block}
+.script-scene-preview>b{font-size:12px;color:#e8e3f7}
+.script-scene-preview>small{margin-top:4px;color:#a49fb5;font-size:10px}
+.script-scene-preview p{margin:8px 0;color:#c8c4d3;font-size:12px;line-height:1.55}
+@media(max-width:640px){.script-breakdown-panel{padding:12px}.script-breakdown-heading,.script-breakdown-preview-head{align-items:flex-start;flex-direction:column}.script-breakdown-preview-head>div{width:100%}.script-breakdown-actions{align-items:flex-start;flex-direction:column}}

@@ -218,6 +218,11 @@ export default function App() {
   const [storyBible, setStoryBible] = useState({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "" });
   const [scenes, setScenes] = useState([{ id: "scene-1", title: "Scene 1 — The Arrival", description: initialScenario, location: "Traditional Chinese reception hall", time: "Day · interior", duration: 8, costumes: "Preserve each character's established wardrobe from the Story Bible and character references.", props: "Attendant carries the black wooden jade box with both hands.", transition: "Cut to the next scene; preserve spatial and story continuity.", prompt: "" }]);
   const [activeSceneId, setActiveSceneId] = useState("scene-1");
+  const [scriptDraft, setScriptDraft] = useState("");
+  const [scriptBreakdown, setScriptBreakdown] = useState(null);
+  const [scriptBreakdownBusy, setScriptBreakdownBusy] = useState(false);
+  const [scriptBreakdownStatus, setScriptBreakdownStatus] = useState("");
+
   const [sceneGenerating, setSceneGenerating] = useState(false);
   const [sceneStatus, setSceneStatus] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
@@ -317,6 +322,39 @@ export default function App() {
     if (!file) return; const reader = new FileReader(); reader.onload = async () => { try { const item = JSON.parse(String(reader.result)); await loadProject(item); if (Array.isArray(item.images)) { const records = item.images.map(a => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0)); const f = new File([bytes], a.name, { type: mime }); return { ...a, file: f }; }); await saveImageBundle("current", records); const assets = await readImageBundle("current"); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); } } catch { setGenerationError("That project file is invalid or its images could not be restored."); } }; reader.readAsText(file);
   }
   const activeScene = scenes.find(scene => scene.id === activeSceneId) || scenes[0];
+  async function breakScriptIntoScenes() {
+    if (!scriptDraft.trim()) { setScriptBreakdownStatus("Paste a script or story outline first."); return; }
+    setScriptBreakdownBusy(true); setScriptBreakdownStatus("Analyzing script with local Ollama…"); setScriptBreakdown(null);
+    try {
+      const response = await fetch("/api/breakdown-script", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: scriptDraft, model })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Script breakdown failed.");
+      setScriptBreakdown(data.scenes || []);
+      setScriptBreakdownStatus(`Drafted ${data.scenes?.length || 0} scenes. Review the breakdown before applying it.`);
+    } catch (error) { setScriptBreakdownStatus(error.message || "Could not break down the script."); }
+    finally { setScriptBreakdownBusy(false); }
+  }
+  function applyScriptBreakdown() {
+    if (!scriptBreakdown?.length) return;
+    const imported = scriptBreakdown.map((scene, index) => ({
+      id: `scene-import-${Date.now()}-${index}`,
+      title: scene.title || `Scene ${index + 1}`,
+      description: scene.description || "",
+      location: scene.location || "",
+      time: scene.time || "",
+      duration: Math.max(1, Number(scene.duration) || 8),
+      costumes: scene.costumes || "Preserve established character identities and wardrobe unless a deliberate change is specified.",
+      props: scene.props || "Preserve prop ownership and physical state; do not invent transfers.",
+      transition: scene.transition || "Cut; preserve chronological and spatial continuity.",
+      prompt: ""
+    }));
+    setScenes(imported); setActiveSceneId(imported[0].id); setScriptBreakdown(null);
+    setSceneStatus(`Imported ${imported.length} scenes. Review each scene and generate its prompt when ready.`);
+    setScriptBreakdownStatus("Script breakdown applied to the film timeline.");
+  }
   function updateScene(id, key, value) { setScenes(old => old.map(scene => scene.id === id ? { ...scene, [key]: value } : scene)); }
   function addScene() {
     const id = `scene-${Date.now()}`;
@@ -743,12 +781,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.2</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.7</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.2</div>
+        <div className="sidebar-bottom">Production Studio · v2.7</div>
       </aside>
 
       <main className="main">
@@ -794,6 +832,13 @@ export default function App() {
 
             <div className="section-card multi-scene-card">
               <div className="section-title"><span className="step">v2.2</span><div><h2>Multi-Scene Film Director</h2><p>Build a connected film sequence. The Story Bible, character identities, and prop rules remain shared across every scene.</p></div></div>
+              <div className="script-breakdown-panel">
+                <div className="script-breakdown-heading"><div><b>Script-to-scenes importer</b><small>Turn a screenplay or story outline into an editable scene list using your local Ollama model.</small></div><span className="local-only-tag">LOCAL AI</span></div>
+                <textarea className="script-breakdown-input" value={scriptDraft} onChange={e=>setScriptDraft(e.target.value)} placeholder="Paste your screenplay, episode outline, or story treatment here. Include scene headings if available…"/>
+                <div className="script-breakdown-actions"><button className="director-button" onClick={breakScriptIntoScenes} disabled={scriptBreakdownBusy || !localStatus.ok || !scriptDraft.trim()}><WandSparkles size={15}/>{scriptBreakdownBusy ? "Breaking down script…" : "Analyze & draft scenes"}</button><span>Existing scenes are not changed until you apply the reviewed breakdown.</span></div>
+                {scriptBreakdownStatus && <p className="director-status">{scriptBreakdownStatus}</p>}
+                {scriptBreakdown?.length > 0 && <div className="script-breakdown-preview"><div className="script-breakdown-preview-head"><b>Proposed scene breakdown · {scriptBreakdown.length} scenes</b><div><button className="toolbar-btn" onClick={applyScriptBreakdown}><Check size={13}/> Apply to film timeline</button><button className="toolbar-btn" onClick={()=>setScriptBreakdown(null)}>Discard</button></div></div>{scriptBreakdown.map((scene,index)=><article className="script-scene-preview" key={`${index}-${scene.title}`}><b>{String(index+1).padStart(2,"0")} · {scene.title}</b><small>{scene.location || "Location unspecified"} · {scene.time || "Time unspecified"} · {scene.duration || 8}s</small><p>{scene.description}</p>{scene.transition && <small>Transition: {scene.transition}</small>}</article>)}</div>}
+              </div>
               <div className="scene-toolbar"><div><b>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</b><small>Film order · cumulative duration {scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0)} seconds</small></div><button className="director-button" onClick={addScene}><Plus size={15}/> Add scene</button></div>
               <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => { setActiveSceneId(scene.id); setSceneRepairPreview(null); }}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
               {activeScene && <div className="scene-editor">
