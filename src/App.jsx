@@ -222,6 +222,10 @@ export default function App() {
   const [sceneStatus, setSceneStatus] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
+  const [identityAuditing, setIdentityAuditing] = useState(false);
+  const [identityAudit, setIdentityAudit] = useState(null);
+  const [identityAuditStatus, setIdentityAuditStatus] = useState("");
+
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -334,6 +338,45 @@ export default function App() {
       updateScene(activeScene.id, "prompt", data.prompt || ""); setSceneStatus(`Prompt generated for ${activeScene.title}. Review it before production.`);
     } catch (error) { setSceneStatus(error.message || "Could not generate this scene prompt."); }
     finally { setSceneGenerating(false); }
+  }
+
+
+  async function runVisualIdentityAudit() {
+    if (!localStatus.ok) { setIdentityAuditStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    const cast = Array.isArray(characterMap) ? characterMap : [];
+    if (!cast.length) { setIdentityAuditStatus("Add at least one character to the Character Map first."); return; }
+    const orderedRefs = [
+      ...(startImage ? [{ ...startImage, slot: "opening frame" }] : []),
+      ...references.map(r => ({ ...r, slot: "reference image" })),
+      ...(finalImage ? [{ ...finalImage, slot: "ending frame" }] : [])
+    ].filter(r => r.file && (r.category === "character" || /identity|face|wardrobe|costume/i.test(r.referenceRole || "")));
+    if (!orderedRefs.length) { setIdentityAuditStatus("Upload at least one character or wardrobe reference image and assign its scope."); return; }
+    setIdentityAuditing(true); setIdentityAudit(null);
+    setIdentityAuditStatus("Analyzing reference images and comparing scene prompts with character canon…");
+    try {
+      const imagePayload = await Promise.all(orderedRefs.slice(0, 8).map(async image => ({
+        id: image.id || image.uid, name: image.name, category: image.category, slot: image.slot,
+        referenceRole: image.referenceRole, authority: image.authority, appliesTo: image.appliesTo,
+        usageNotes: image.usageNotes, base64: await imageToBase64(image.file)
+      })));
+      const response = await fetch("/api/visual-identity-audit", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model, visionModel, scenario, images: imagePayload,
+          characterMap: cast, propMap, storyBible,
+          scenes: scenes.map((scene, index) => ({
+            order: index + 1, id: scene.id, title: scene.title, description: scene.description,
+            costumes: scene.costumes, props: scene.props, prompt: scene.prompt
+          }))
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Visual identity audit failed.");
+      setIdentityAudit(data.audit);
+      setIdentityAuditStatus(`Visual identity audit complete · ${data.audit.profiles?.length || 0} reference profiles · ${data.audit.issues?.length || 0} findings.`);
+    } catch (error) {
+      setIdentityAuditStatus(error.message || "Could not complete the visual identity audit.");
+    } finally { setIdentityAuditing(false); }
   }
 
   async function repairActiveScenePrompt() {
@@ -729,6 +772,24 @@ export default function App() {
               </div>
               {storyBibleStatus && <p className="director-status">{storyBibleStatus}</p>}
               <p className="story-bible-note">This project-level memory is saved with autosave, saved projects, and JSON export/import. It is not cross-project or permanent model memory.</p>
+            </div>
+
+
+            <div className="section-card identity-lock-card">
+              <div className="section-title"><span className="step">v2.5</span><div><h2>AI Character & Visual Identity Lock</h2><p>Compare character and wardrobe reference images with your character canon and generated scene prompts. Reference images are evidence; the Story Bible and your approved character map remain authoritative.</p></div></div>
+              <div className="scene-generate-row">
+                <button className="director-button" onClick={runVisualIdentityAudit} disabled={identityAuditing || !localStatus.ok}>
+                  <WandSparkles size={15}/>{identityAuditing ? "Auditing visual identity…" : "Run visual identity audit"}
+                </button>
+                <span>Uses the local Ollama vision model plus your local text model. Up to 8 relevant reference images per run.</span>
+              </div>
+              {identityAuditStatus && <p className="director-status">{identityAuditStatus}</p>}
+              {identityAudit && <div className="identity-audit-results">
+                <div className="audit-summary"><b>{identityAudit.overall || "Review recommended"}</b><p>{identityAudit.summary || "Review the findings below."}</p></div>
+                {identityAudit.profiles?.length > 0 && <div className="identity-profile-grid">{identityAudit.profiles.map((profile, index) => <div className="identity-profile" key={`${profile.referenceId || "ref"}-${index}`}><b>{profile.character || "Unassigned subject"}</b><small>{profile.referenceId || "Reference"} · {profile.authority || "Supporting reference"}</small><p>{profile.visibleIdentity || "No visual profile returned."}</p>{profile.stableTraits?.length > 0 && <p><strong>Stable traits:</strong> {profile.stableTraits.join("; ")}</p>}{profile.uncertain?.length > 0 && <p><strong>Uncertain:</strong> {profile.uncertain.join("; ")}</p>}</div>)}</div>}
+                {identityAudit.issues?.length > 0 ? <div className="identity-issues"><h3>Visual continuity findings</h3>{identityAudit.issues.map((issue, index) => <div className={`identity-issue severity-${issue.severity || "low"}`} key={index}><div><b>{issue.title || "Potential visual mismatch"}</b><span>{String(issue.severity || "low").toUpperCase()} · {issue.category || "Appearance"}</span></div><p>{issue.detail}</p>{issue.affected && <small>Affected: {issue.affected}</small>}{issue.suggestion && <p><strong>Suggested action:</strong> {issue.suggestion}</p>}</div>)}</div> : <p className="story-bible-note">No actionable visual identity conflicts were returned. This does not guarantee pixel-level identity matching in generated video.</p>}
+                {identityAudit.limitations && <p className="story-bible-note">{identityAudit.limitations}</p>}
+              </div>}
             </div>
 
             <div className="section-card multi-scene-card">

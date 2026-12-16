@@ -199,6 +199,86 @@ app.post("/api/repair-scene", async (req, res) => {
   }
 });
 
+
+app.post("/api/visual-identity-audit", async (req, res) => {
+  const { model, visionModel, scenario, images = [], characterMap = [], propMap = [], storyBible = {}, scenes = [] } = req.body || {};
+  if (!Array.isArray(images) || images.length < 1 || images.length > 8) {
+    return res.status(400).json({ error: "Provide between 1 and 8 character/wardrobe reference images." });
+  }
+  if (!Array.isArray(characterMap) || characterMap.length < 1) {
+    return res.status(400).json({ error: "Add at least one character to the Character Map." });
+  }
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const selectedVisionModel = String(visionModel || DEFAULT_VISION_MODEL).trim();
+  try {
+    const profiles = [];
+    for (const image of images) {
+      if (!image?.base64 || !image?.id) continue;
+      if (image.base64.length > 12_000_000) throw new Error(`${image.name || image.id} is too large after resizing.`);
+      const prompt = `Analyze this film-production reference image only for visible evidence. Do not identify a real person. Reference ID: ${image.id}. File: ${image.name || "unnamed"}. Category: ${image.category || "unspecified"}. Slot: ${image.slot || "reference"}. Declared role: ${image.referenceRole || "unspecified"}. Authority: ${image.authority || "Supporting reference"}. Scope: ${image.appliesTo || "Not specified"}. Notes: ${image.usageNotes || "None"}. Return concise JSON with fields: visibleIdentity (face shape/features, apparent age range only if visually clear, body/build, distinguishing visible features), stableTraits (array), wardrobe (array), hairstyle (array), accessories (array), visibleInjuriesOrPhysicalState (array), poseAndFraming (string), uncertain (array). Separate visible facts from uncertainty. Do not infer personality, ethnicity, identity, or hidden details.`;
+      const raw = await ollamaChat({
+        model: selectedVisionModel,
+        messages: [{ role: "user", content: prompt, images: [image.base64] }],
+        options: { temperature: 0.1 }, keep_alive: "5m", format: "json"
+      });
+      let visual;
+      try { visual = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+      catch { visual = { visibleIdentity: raw.slice(0, 2500), stableTraits: [], wardrobe: [], hairstyle: [], accessories: [], visibleInjuriesOrPhysicalState: [], poseAndFraming: "", uncertain: ["Vision model returned non-JSON; profile is unstructured."] }; }
+      profiles.push({
+        referenceId: String(image.id).slice(0, 80), name: String(image.name || "").slice(0, 160),
+        character: String(image.appliesTo || image.referenceRole || "Unassigned subject").slice(0, 160),
+        authority: String(image.authority || "Supporting reference").slice(0, 60),
+        visibleIdentity: String(visual.visibleIdentity || "").slice(0, 1200),
+        stableTraits: Array.isArray(visual.stableTraits) ? visual.stableTraits.slice(0, 12).map(x => String(x).slice(0, 240)) : [],
+        wardrobe: Array.isArray(visual.wardrobe) ? visual.wardrobe.slice(0, 12).map(x => String(x).slice(0, 240)) : [],
+        hairstyle: Array.isArray(visual.hairstyle) ? visual.hairstyle.slice(0, 8).map(x => String(x).slice(0, 240)) : [],
+        accessories: Array.isArray(visual.accessories) ? visual.accessories.slice(0, 8).map(x => String(x).slice(0, 240)) : [],
+        visibleInjuriesOrPhysicalState: Array.isArray(visual.visibleInjuriesOrPhysicalState) ? visual.visibleInjuriesOrPhysicalState.slice(0, 8).map(x => String(x).slice(0, 240)) : [],
+        uncertain: Array.isArray(visual.uncertain) ? visual.uncertain.slice(0, 10).map(x => String(x).slice(0, 240)) : []
+      });
+    }
+    if (!profiles.length) throw new Error("No usable reference image data was received.");
+    const safeScenes = (Array.isArray(scenes) ? scenes : []).slice(0, 80).map((s, i) => ({
+      order: i + 1, id: String(s.id || ""), title: String(s.title || ""), description: String(s.description || "").slice(0, 1600),
+      costumes: String(s.costumes || "").slice(0, 1200), props: String(s.props || "").slice(0, 1200),
+      prompt: String(s.prompt || "").slice(0, 7000)
+    }));
+    const system = `You are a film script supervisor and visual continuity auditor. Compare the supplied visual reference profiles with the declared character map, Story Bible, and generated scene prompts. Treat only explicit canon as authoritative. Reference authority and scope matter: Primary authority governs its declared scope; Supporting reference corroborates; Inspiration only is not binding. Do not treat differences in pose, lighting, camera angle, expression, or image quality as identity changes. Do not infer hidden traits or make unsupported claims. Distinguish definite conflicts from possible deviations and missing evidence. If no generated scene prompts exist, report that prompt-level comparison is limited. Return ONLY valid JSON: {"overall":"Consistent"|"Review recommended"|"Conflicts found","summary":"brief result","profiles":[{"referenceId":"...","character":"...","authority":"...","visibleIdentity":"...","stableTraits":["..."],"uncertain":["..."]}],"issues":[{"severity":"high"|"medium"|"low","category":"Face / identity"|"Hair"|"Wardrobe"|"Accessories"|"Injury / physical state"|"Reference authority"|"Prompt mismatch"|"Unassigned reference"|"Other","title":"...","detail":"evidence-grounded mismatch","affected":"character/scene/reference IDs","suggestion":"concrete correction"}],"limitations":"brief limitation statement"}. Maximum 20 findings. A visual reference is not proof of what happens in unpictured scenes.`;
+    const raw = await ollamaChat({
+      model: selectedModel,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify({
+          scenario: String(scenario || "").slice(0, 5000), characterMap: characterMap.slice(0, 40),
+          propMap: propMap.slice(0, 40), storyBible, scenes: safeScenes, visualReferenceProfiles: profiles
+        }, null, 2) }
+      ],
+      options: { temperature: 0.1 }, keep_alive: "5m", format: "json"
+    });
+    let audit;
+    try { audit = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local text model did not return a valid visual identity report. Try again."); }
+    const severities = new Set(["high", "medium", "low"]);
+    const issues = Array.isArray(audit.issues) ? audit.issues.slice(0, 20).filter(x => x && severities.has(x.severity)).map(x => ({
+      severity: x.severity, category: String(x.category || "Other").slice(0, 60),
+      title: String(x.title || "Potential visual mismatch").slice(0, 160),
+      detail: String(x.detail || "").slice(0, 700), affected: String(x.affected || "").slice(0, 180),
+      suggestion: String(x.suggestion || "").slice(0, 400)
+    })) : [];
+    const overall = ["Consistent", "Review recommended", "Conflicts found"].includes(audit.overall)
+      ? audit.overall : (issues.some(x => x.severity === "high") ? "Conflicts found" : issues.length ? "Review recommended" : "Consistent");
+    res.json({
+      audit: { overall, summary: String(audit.summary || "Visual identity review complete.").slice(0, 700),
+        profiles: profiles.map(p => ({ ...p, character: p.character || "Unassigned subject" })),
+        issues, limitations: String(audit.limitations || "AI visual analysis is advisory. It does not perform biometric face recognition, pixel-level matching, or guarantee that a video generator will preserve identity.") },
+      model: selectedModel, visionModel: selectedVisionModel, provider: "ollama"
+    });
+  } catch (error) {
+    const message = error.message || "Visual identity audit failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/review-plan", async (req, res) => {
   const { model, scenario, current } = req.body || {};
   if (!current || !Array.isArray(current.timeline)) return res.status(400).json({ error: "The current production plan is missing." });
