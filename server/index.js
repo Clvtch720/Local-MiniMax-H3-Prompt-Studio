@@ -175,6 +175,30 @@ Allowed updates keys: duration (number from 4,5,6,8,10,12,15), aspect (9:16,16:9
   }
 });
 
+app.post("/api/repair-scene", async (req, res) => {
+  const { model, scenario, scenes = [], sceneId, storyBible = {}, characterMap = [], propMap = [], instruction = "" } = req.body || {};
+  if (!Array.isArray(scenes) || !sceneId) return res.status(400).json({ error: "Select a scene to repair." });
+  const index = scenes.findIndex(scene => String(scene.id) === String(sceneId));
+  if (index < 0) return res.status(404).json({ error: "The selected scene was not found." });
+  const target = scenes[index];
+  if (!String(target.prompt || "").trim()) return res.status(400).json({ error: "Generate a scene prompt before repairing it." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const safeScenes = scenes.map((scene, i) => ({ order: i + 1, id: scene.id, title: scene.title, description: scene.description, location: scene.location, time: scene.time, duration: scene.duration, costumes: scene.costumes, props: scene.props, transition: scene.transition, prompt: scene.prompt }));
+  const system = `You are a film script supervisor performing a minimal continuity repair on ONE existing generated scene prompt. Treat the Story Bible as canon. Use adjacent scenes as evidence of continuity. Preserve the target scene's intended action, dialogue, characters, location, tone, and technical intent. Do not invent plot events, props, wardrobe changes, injuries, handovers, time jumps, or new characters. Repair only contradictions or ambiguities supported by the supplied data. If evidence is insufficient, preserve the prompt and list the uncertainty rather than guessing. Return ONLY valid JSON: {"repairedPrompt":"complete revised prompt","changes":["short concrete change"],"unresolved":["uncertainty, if any"]}. The repaired prompt must be a complete standalone prompt, not a diff.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify({ instruction: String(instruction).slice(0, 2000), projectScenario: String(scenario || ""), storyBible, characterMap, propMap, scenes: safeScenes, targetSceneId: sceneId, targetSceneOrder: index + 1 }, null, 2) }], options: { temperature: 0.12 }, keep_alive: "5m", format: "json" });
+    let result;
+    try { result = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model did not return a valid repair. Try again with a more specific instruction."); }
+    const repairedPrompt = String(result.repairedPrompt || "").trim();
+    if (!repairedPrompt) throw new Error("The model returned an empty repaired prompt.");
+    res.json({ repair: { sceneId, repairedPrompt, changes: Array.isArray(result.changes) ? result.changes.slice(0, 12).map(x => String(x).slice(0, 400)) : [], unresolved: Array.isArray(result.unresolved) ? result.unresolved.slice(0, 12).map(x => String(x).slice(0, 400)) : [] }, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Scene continuity repair failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/review-plan", async (req, res) => {
   const { model, scenario, current } = req.body || {};
   if (!current || !Array.isArray(current.timeline)) return res.status(400).json({ error: "The current production plan is missing." });

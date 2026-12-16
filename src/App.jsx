@@ -220,6 +220,8 @@ export default function App() {
   const [activeSceneId, setActiveSceneId] = useState("scene-1");
   const [sceneGenerating, setSceneGenerating] = useState(false);
   const [sceneStatus, setSceneStatus] = useState("");
+  const [sceneRepairing, setSceneRepairing] = useState(false);
+  const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -283,7 +285,7 @@ export default function App() {
   }, []);
 
   function projectSnapshot() {
-    return { version: 2.2, projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, updatedAt: new Date().toISOString() };
+    return { version: 2.4, projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -332,6 +334,18 @@ export default function App() {
       updateScene(activeScene.id, "prompt", data.prompt || ""); setSceneStatus(`Prompt generated for ${activeScene.title}. Review it before production.`);
     } catch (error) { setSceneStatus(error.message || "Could not generate this scene prompt."); }
     finally { setSceneGenerating(false); }
+  }
+
+  async function repairActiveScenePrompt() {
+    if (!activeScene?.prompt?.trim()) { setSceneStatus("Generate a scene prompt before requesting a continuity repair."); return; }
+    if (!localStatus.ok) { setSceneStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    setSceneRepairing(true); setSceneRepairPreview(null); setSceneStatus("Checking this scene against adjacent scenes and Story Bible canon…");
+    try {
+      const response = await fetch("/api/repair-scene", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, scenes, sceneId: activeScene.id, storyBible, characterMap, propMap, instruction: "Make the smallest continuity-safe correction. Preserve all established story facts." }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Scene repair failed.");
+      setSceneRepairPreview(data.repair || null); setSceneStatus("Repair draft ready. Compare it before accepting; your original prompt is unchanged.");
+    } catch (error) { setSceneStatus(error.message || "Could not repair this scene locally."); }
+    finally { setSceneRepairing(false); }
   }
 
   function updateTimeline(id, key, value) { setTimeline((old) => old.map((shot) => shot.id === id ? { ...shot, [key]: value } : shot)); }
@@ -720,7 +734,7 @@ export default function App() {
             <div className="section-card multi-scene-card">
               <div className="section-title"><span className="step">v2.2</span><div><h2>Multi-Scene Film Director</h2><p>Build a connected film sequence. The Story Bible, character identities, and prop rules remain shared across every scene.</p></div></div>
               <div className="scene-toolbar"><div><b>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</b><small>Film order · cumulative duration {scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0)} seconds</small></div><button className="director-button" onClick={addScene}><Plus size={15}/> Add scene</button></div>
-              <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => setActiveSceneId(scene.id)}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
+              <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => { setActiveSceneId(scene.id); setSceneRepairPreview(null); }}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
               {activeScene && <div className="scene-editor">
                 <div className="scene-editor-head"><h3>Scene {scenes.findIndex(scene => scene.id === activeScene.id) + 1} details</h3><button className="remove-link" onClick={() => removeScene(activeScene.id)}><Trash2 size={13}/> Remove scene</button></div>
                 <label className="field"><span>Scene title</span><input value={activeScene.title} onChange={e => updateScene(activeScene.id, "title", e.target.value)} /></label>
@@ -730,7 +744,8 @@ export default function App() {
                 <label className="field spaced"><span>Props & ownership continuity</span><textarea value={activeScene.props} onChange={e => updateScene(activeScene.id, "props", e.target.value)} placeholder="Who carries each prop? What changes or remains the same?"/></label>
                 <label className="field spaced"><span>Transition to next scene</span><textarea value={activeScene.transition} onChange={e => updateScene(activeScene.id, "transition", e.target.value)} placeholder="Hard cut, match cut, dissolve, time jump, carry-over action…"/></label>
                 <div className="scene-generate-row"><button className="director-button" onClick={generateActiveScenePrompt} disabled={sceneGenerating || !localStatus.ok}><WandSparkles size={15}/>{sceneGenerating ? "Generating scene prompt…" : "Generate this scene's prompt"}</button><span>Uses shared Story Bible + cast + prop continuity.</span></div>
-                {activeScene.prompt && <><label className="field spaced"><span>Generated scene prompt · editable</span><textarea className="scene-prompt-output" value={activeScene.prompt} onChange={e => updateScene(activeScene.id, "prompt", e.target.value)}/></label><button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(activeScene.prompt)}><Copy size={14}/> Copy scene prompt</button></>}
+                {activeScene.prompt && <><div className="scene-repair-actions"><button className="toolbar-btn" onClick={repairActiveScenePrompt} disabled={sceneRepairing || !localStatus.ok}><WandSparkles size={14}/>{sceneRepairing ? "Analyzing continuity…" : "AI repair scene continuity"}</button><span>Creates a reviewable draft; does not overwrite your prompt.</span></div><label className="field spaced"><span>Generated scene prompt · editable</span><textarea className="scene-prompt-output" value={activeScene.prompt} onChange={e => updateScene(activeScene.id, "prompt", e.target.value)}/></label><button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(activeScene.prompt)}><Copy size={14}/> Copy scene prompt</button></>}
+                {sceneRepairPreview?.sceneId === activeScene.id && <div className="scene-repair-preview"><div className="scene-repair-preview-head"><b>Proposed continuity repair</b><div><button className="toolbar-btn" onClick={() => { updateScene(activeScene.id, "prompt", sceneRepairPreview.repairedPrompt); setSceneRepairPreview(null); setSceneStatus("Repaired prompt accepted. Run the full continuity audit before production."); }}><Check size={13}/> Accept repair</button><button className="toolbar-btn" onClick={() => setSceneRepairPreview(null)}>Discard</button></div></div>{sceneRepairPreview.changes?.length > 0 && <><b>Changes proposed</b><ul>{sceneRepairPreview.changes.map((item,i)=><li key={i}>{item}</li>)}</ul></>}{sceneRepairPreview.unresolved?.length > 0 && <><b>Unresolved uncertainties</b><ul>{sceneRepairPreview.unresolved.map((item,i)=><li key={i}>{item}</li>)}</ul></>}<textarea className="scene-prompt-output" value={sceneRepairPreview.repairedPrompt} onChange={e=>setSceneRepairPreview(old=>({...old,repairedPrompt:e.target.value}))}/></div>}
               </div>}
               {sceneStatus && <p className="director-status">{sceneStatus}</p>}
               <p className="story-bible-note">Scene order is the film timeline. Each scene stores its own prompt and production notes. The Story Bible and global cast/prop maps are shared project-wide.</p>
