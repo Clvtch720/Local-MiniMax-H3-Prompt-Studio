@@ -204,6 +204,8 @@ export default function App() {
   const [imageAnalysis, setImageAnalysis] = useState([]);
   const [localStatus, setLocalStatus] = useState({ checking: true, ok: false, models: [], error: "" });
   const [generating, setGenerating] = useState(false);
+  const [directing, setDirecting] = useState(false);
+  const [directorStatus, setDirectorStatus] = useState("");
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -434,6 +436,64 @@ export default function App() {
     });
   }
 
+  async function runAIDirector() {
+    if (!scenario.trim()) { setGenerationError("Enter your scenario first."); return; }
+    setDirecting(true); setGenerationError(""); setDirectorStatus("Analyzing your scenario and image references locally…");
+    try {
+      const images = await Promise.all(allImages.map(async image => ({
+        id: image.id, name: image.name, category: image.category, role: image.slot,
+        referenceRole: image.referenceRole, usageNotes: image.usageNotes,
+        authority: image.authority || "Supporting reference", appliesTo: image.appliesTo || "",
+        base64: await imageToBase64(image.file)
+      })));
+      setDirectorStatus("Building your complete production plan with Ollama…");
+      const response = await fetch("/api/auto-direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario, duration, aspect, resolution, model, visionModel, images }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "AI Director planning failed.");
+      const p = data.plan;
+      if (p.projectName) setProjectName(p.projectName);
+      if ([4,5,6,8,10,12,15].includes(Number(p.durationSeconds))) setDuration(Number(p.durationSeconds));
+      if (["9:16","16:9","1:1","4:3","3:4"].includes(p.aspectRatio)) setAspect(p.aspectRatio);
+      if (["720p","1080p"].includes(p.resolutionTarget)) setResolution(p.resolutionTarget);
+      if (p.visualStyle) setStyle(p.visualStyle);
+      if (Array.isArray(p.referenceAssignments)) {
+        const assignments = new Map(p.referenceAssignments.map(item => [item.id, item]));
+        setReferences(old => old.map(image => { const a = assignments.get(image.id); return a ? { ...image, referenceRole: roleOptions.includes(a.referenceRole) ? a.referenceRole : image.referenceRole, authority: authorityOptions.includes(a.authority) ? a.authority : image.authority, appliesTo: a.appliesTo || image.appliesTo, usageNotes: a.usageNotes || image.usageNotes } : image; }));
+      }
+      if (p.cameraDirection) setCamera(p.cameraDirection);
+      if (p.motionDirection) setMotion(p.motionDirection);
+      setSummaryText(p.sceneSummary || ""); setStyleOpening(p.styleOpening || "");
+      const allowedAudio = ["Diegetic ambience and synchronized sound effects","Dialogue, ambience, and synchronized sound effects","Music-led cinematic soundscape","Silent video / no audio direction","Custom audio direction"];
+      setAudioMode(allowedAudio.includes(p.audioMode) ? p.audioMode : "Custom audio direction");
+      setSoundscape(p.soundscape || ""); setMusic(p.music || "");
+      setKeepCharacters(p.keepCharacters !== false); setKeepEnvironment(p.keepEnvironment !== false);
+      setLockEnvironment(p.lockEnvironment !== false); setLockWardrobe(p.lockWardrobe !== false);
+      setPropContinuity(p.propContinuity || "Preserve each prop's design, owner, physical possession, and handling across all shots.");
+      const validTokens = new Set(allImages.map(image => image.id));
+      const plannedCharacters = (p.characters || []).map((c,i) => ({ ...c, id: Number(c.id) || i+1, referenceId: validTokens.has(c.referenceId) ? c.referenceId : "", homeZone: spatialZones.includes(c.homeZone) ? c.homeZone : "Custom / describe below" }));
+      const plannedNames = new Set(plannedCharacters.map(c => c.name));
+      setCharacterMap(plannedCharacters);
+      setPropMap((p.props || []).map((x,i) => ({ ...x, id: Number(x.id) || i+1, owner: plannedNames.has(x.owner) ? x.owner : "", referenceId: validTokens.has(x.referenceId) ? x.referenceId : "" })));
+      if (p.spatialMap) setSpatialMap(p.spatialMap);
+      const shots = (p.shots || []).map((shot,i) => ({
+        ...shot, id: Number(shot.id) || Date.now()+i, start: Number(shot.start), end: Number(shot.end),
+        cameraAngle: ["Eye-level","High angle","Low angle","Bird's-eye view","Dutch angle","Over-the-shoulder","POV","Custom / specify in notes"].includes(shot.cameraAngle) ? shot.cameraAngle : "Eye-level",
+        framing: ["Choose for the action","Extreme wide shot","Wide establishing shot","Full shot","Medium-wide shot","Medium shot","Medium close-up","Close-up","Extreme close-up","Over-the-shoulder","Two-shot"].includes(shot.framing) ? shot.framing : "Medium shot",
+        cameraMove: ["Static","Slow push-in","Slow pull-back","Dolly in","Dolly out","Tracking left","Tracking right","Follow / tracking","Pan left","Pan right","Tilt up","Tilt down","Handheld subtle","Crane / jib","Custom / specify in notes"].includes(shot.cameraMove) ? shot.cameraMove : "Static",
+        screenDirection: shot.screenDirection || "Maintain established screen direction", blocking: shot.blocking || "",
+        transition: ["Cut","Match cut","Dissolve","Fade in","Fade out","Continuous take","Whip pan","Hold on final frame"].includes(shot.transition) ? shot.transition : (i === (p.shots.length-1) ? "Hold on final frame" : "Cut"), dialogue: shot.dialogue || "",
+        coverageRole: coverageRoles.includes(shot.coverageRole) ? shot.coverageRole : suggestCoverage(shot,i,p.shots.length),
+        cameraAxisSide: cameraAxisSides.includes(shot.cameraAxisSide) ? shot.cameraAxisSide : "Side A of 180° axis",
+        storyboardReferenceId: validTokens.has(shot.storyboardReferenceId) ? shot.storyboardReferenceId : "",
+        reversePairId: shot.reversePairId ? String(shot.reversePairId) : "",
+        characterStates: shot.characterStates || {}, propStates: shot.propStates || {}, storyboardNotes: shot.storyboardNotes || ""
+      }));
+      setTimeline(shots); setIncludeTimeline(true); setImageAnalysis(data.imageDescriptions || []); setGenerated("");
+      setDirectorStatus(`Production plan created: ${shots.length} shots, ${p.characters?.length || 0} characters, ${p.props?.length || 0} props. Video settings, reference roles, camera coverage, continuity and audio have been populated. Review and edit before generating the final prompt.`);
+    } catch (error) { setGenerationError(error.message || "Could not build the production plan locally."); setDirectorStatus(""); }
+    finally { setDirecting(false); }
+  }
+
   async function buildPrompt() {
     if (!scenario.trim()) {
       setGenerationError("Please enter a scenario first.");
@@ -511,12 +571,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v1.0</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v1.8</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v1.0</div>
+        <div className="sidebar-bottom">Production Studio · v1.8</div>
       </aside>
 
       <main className="main">
@@ -529,6 +589,7 @@ export default function App() {
               <label className="field template-picker"><span>Quick scene template</span><select value={templateChoice} onChange={(e) => { const v=e.target.value; setTemplateChoice(v); const templates={ establishing:{scenario:"Create an opening establishing shot that clearly introduces the location, spatial layout, time of day, atmosphere, and positions of all visible characters. Do not introduce unrequested events.",styleOpening:"Cinematic establishing shot, clear spatial geography, controlled camera movement, natural atmospheric detail."}, dialogue:{scenario:"Create a restrained dialogue scene between the named characters. Preserve their screen positions, eyelines, speaking turns, and exact user-provided dialogue. Do not invent lines.",styleOpening:"Cinematic dialogue coverage, natural performances, consistent eyelines, controlled shot-reverse-shot continuity."}, entrance:{scenario:"Show the specified character entering the established environment, moving along a clearly defined path while other characters react naturally without changing their positions.",styleOpening:"Cinematic character entrance, deliberate blocking, clear screen direction, consistent environment and identity."}, action:{scenario:"Create a physically believable action sequence with clear cause and effect, readable character positions, continuous prop ownership, and no unrequested choreography.",styleOpening:"Grounded cinematic action, readable spatial geography, physically plausible movement, coherent continuity."}, reaction:{scenario:"Show the specified characters reacting to the described event through restrained facial expressions, gaze shifts, and body language. Preserve seating and spatial positions.",styleOpening:"Cinematic reaction coverage, subtle performances, precise eyelines, natural facial expressions."}}; if(templates[v]){setScenario(templates[v].scenario);setStyleOpening(templates[v].styleOpening);} }}><option value="custom">Custom scenario</option><option value="establishing">Establishing shot</option><option value="dialogue">Dialogue scene</option><option value="entrance">Character entrance</option><option value="action">Action sequence</option><option value="reaction">Reaction shot</option></select></label>
               <textarea className="scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="Describe the scene, characters, actions, and what should happen..."/>
               <div className="field-foot"><span>Be specific about who does what, where, and in what order.</span><span>{scenario.length} characters</span></div>
+              <div className="ai-director-box"><div><b><Sparkles size={15}/> One-Click AI Director</b><p>Analyze your scenario and uploaded images, then automatically fill the production settings, cast, props, geography, shot timeline, camera coverage, continuity and audio.</p></div><button className="director-button" onClick={runAIDirector} disabled={directing || generating || !localStatus.ok}><WandSparkles size={16}/>{directing ? "Building project locally…" : "Auto-build entire project"}</button>{directorStatus && <p className="director-status">{directorStatus}</p>}</div>
             </div>
 
             <div className="section-card">

@@ -1,6 +1,16 @@
-# MiniMax H3 Prompt Studio v1.7
+# MiniMax H3 Prompt Studio v1.8
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
+
+## What's new in v1.8 — One-Click AI Director Mode
+
+- Start with a scenario and any uploaded visual references; opening and ending images remain optional.
+- The local vision model analyzes each supplied image, then the local text model creates a complete structured production plan.
+- Automatically fills the visual style, scene summary, style opening, camera and motion direction, audio/music, character map, prop ownership map, scene geography, shot timeline, coverage roles, axis, blocking, storyboard references, and continuity notes.
+- Shot timing is normalized locally to cover the selected duration continuously, with no timing gaps or overlaps.
+- Existing uploaded images are treated as evidence; the planner uses their exact Picture tokens and respects start/end frame roles.
+- The generated plan replaces the current editable production settings and timeline. Review and refine the result before generating the final MiniMax H3 prompt.
+- Planning and image analysis run locally through Ollama. Model output quality and video-renderer adherence vary; the tool does not guarantee a particular rendered result.
 
 ## What's new in v1.7
 
@@ -107,7 +117,7 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v1.4"
+git commit -m "MiniMax H3 Prompt Studio v1.8"
 ```
 
 
