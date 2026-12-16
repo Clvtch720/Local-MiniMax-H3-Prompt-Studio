@@ -374,3 +374,9 @@ Earlier releases and detailed feature notes (v2.5 through v1.0) are preserved in
 - Authored scene descriptions remain mandatory story source material. The timeline controls shot count/order/timing but must not silently omit an explicitly described outcome; where feasible, the outcome is incorporated into an existing shot without inventing events or adding shots.
 - Generated prompts receive a final mandatory environment/story continuity-lock section.
 - Adds regression tests for location conflicts and preservation of authored scene actions.
+
+
+## v2.9.6 — AI Shot Auto-Repair
+Shot Intelligence can now be followed by **AI Auto-Repair shots**. The local model proposes minimal changes to existing shots using the confirmed story, Story Bible, character/prop continuity, spatial map, and any available findings. Proposed changes are displayed before they are applied. Choose **Accept and apply repairs** to update the sequence, or **Dismiss proposal** to keep the original shots.
+
+Safety rules: repair proposals cannot add/remove shots or change shot IDs; only approved shot fields can be edited; invalid time ranges are rejected; accepting a repair clears the prior shot approval and stale generated timeline prompt. Re-run Shot Intelligence, review the sequence, and approve it again before production handoff.

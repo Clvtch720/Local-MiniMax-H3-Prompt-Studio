@@ -286,6 +286,53 @@ app.post("/api/shot-intelligence", async (req, res) => {
   }
 });
 
+
+app.post("/api/repair-shot-sequence", async (req, res) => {
+  const { model, scenario = "", duration = 8, scenes = [], shots = [], characterMap = [], propMap = [], storyBible = {}, spatialMap = {}, findings = [] } = req.body || {};
+  if (!Array.isArray(shots) || shots.length < 1 || shots.length > 60) return res.status(400).json({ error: "Provide between 1 and 60 shots for repair." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const allowed = ["action", "start", "end", "framing", "cameraAngle", "cameraMove", "transition", "blocking", "screenDirection", "coverageRole", "focusSubject", "eyelineTarget", "sceneAssignment", "storyboardNotes"];
+  const safeShots = shots.map((shot, index) => ({
+    id: String(shot.id ?? index + 1), shotNumber: index + 1, start: Number(shot.start), end: Number(shot.end),
+    action: String(shot.action || "").slice(0, 1200), framing: String(shot.framing || ""), cameraAngle: String(shot.cameraAngle || ""),
+    cameraMove: String(shot.cameraMove || ""), transition: String(shot.transition || ""), blocking: String(shot.blocking || "").slice(0, 700),
+    screenDirection: String(shot.screenDirection || "").slice(0, 500), coverageRole: String(shot.coverageRole || ""),
+    focusSubject: String(shot.focusSubject || ""), eyelineTarget: String(shot.eyelineTarget || ""), sceneAssignment: String(shot.sceneAssignment || "").slice(0, 500),
+    storyboardNotes: String(shot.storyboardNotes || "").slice(0, 500), visibleCharacters: String(shot.visibleCharacters || ""),
+    characterStates: shot.characterStates || {}, propStates: shot.propStates || {}
+  }));
+  const system = `You are a careful film editor and script supervisor. Propose minimal repairs to the EXISTING shot sequence using only the supplied story, confirmed scene breakdown, Story Bible, cast, props, spatial map and findings. Confirmed scene locations and descriptions are authoritative; never replace a bedroom with a reception hall or import geography from another scene. Do not invent story events, characters, props, locations, dialogue, wardrobe, or outcomes. Preserve shot count, shot IDs, scene order, character identity, prop ownership, established geography, and the original story intent. Repair only fields that need correction. For a pacing overlap, make adjacent shots serve distinct visual beats; do not remove a story beat. Keep time ranges valid, chronological, within target duration, and avoid overlaps unless explicitly motivated. Keep all unchanged fields out of changes. Only use these editable fields: ${allowed.join(", ")}. Return ONLY JSON: {"repairs":[{"id":"existing shot id as string","changes":{"action":"..."},"reason":"why this change is needed"}],"summary":"brief summary","unresolved":["issues that cannot safely be fixed from supplied evidence"]}. repairs may be empty. Do not return full replacement shots. Do not change IDs or shot count. If a finding is merely a creative preference, do not repair it.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [
+      { role: "system", content: system },
+      { role: "user", content: JSON.stringify({ scenario: String(scenario).slice(0, 6000), confirmedScenes: Array.isArray(scenes) ? scenes.slice(0, 30).map(scene => ({ title: scene.title, description: scene.description, location: scene.location, time: scene.time, props: scene.props, costumes: scene.costumes })) : [], duration: Number(duration), shots: safeShots, characterMap, propMap, storyBible, spatialMap, findings }, null, 2) }
+    ], options: { temperature: 0.12 }, keep_alive: "5m", format: "json" });
+    let parsed;
+    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model returned an invalid repair proposal. Try again."); }
+    const byId = new Map(safeShots.map(shot => [shot.id, shot]));
+    const repairs = (Array.isArray(parsed.repairs) ? parsed.repairs : []).slice(0, 60).flatMap(item => {
+      const id = String(item.id ?? "");
+      if (!byId.has(id) || !item.changes || typeof item.changes !== "object") return [];
+      const changes = {};
+      for (const key of allowed) if (Object.prototype.hasOwnProperty.call(item.changes, key)) {
+        const value = item.changes[key];
+        if (["start", "end"].includes(key)) { const n = Number(value); if (Number.isFinite(n)) changes[key] = n; }
+        else if (typeof value === "string" && value.trim()) changes[key] = value.trim().slice(0, key === "action" ? 1200 : 700);
+      }
+      if (!Object.keys(changes).length) return [];
+      const current = byId.get(id);
+      const merged = { ...current, ...changes };
+      if (!Number.isFinite(merged.start) || !Number.isFinite(merged.end) || merged.start < 0 || merged.end <= merged.start || merged.end > Number(duration)) return [];
+      return [{ id, shotNumber: current.shotNumber, changes, reason: String(item.reason || "Continuity or pacing improvement.").slice(0, 500) }];
+    });
+    res.json({ proposal: { repairs, summary: String(parsed.summary || "Review the proposed minimal shot corrections.").slice(0, 1000), unresolved: Array.isArray(parsed.unresolved) ? parsed.unresolved.slice(0, 12).map(x => String(x).slice(0, 500)) : [] }, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Shot repair failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/optimize-cinematic-prompt", async (req, res) => {
   const { model, mode = "Text-to-video", prompt = "", description = "", scene = {}, cameraDirection = {}, storyBible = {}, characterMap = [], propMap = [], referenceImagePresent = false, referenceSummary = [] } = req.body || {};
   if (!String(prompt || description || "").trim()) return res.status(400).json({ error: "Provide a scene prompt or description to optimize." });
@@ -318,7 +365,7 @@ Return ONLY valid JSON: {"quality":"Strong"|"Needs review"|"Major conflicts","su
       options: { temperature: 0.15 }, keep_alive: "5m", format: "json"
     });
     let report;
-    try { report = JSON.parse(raw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "")); }
+    try { report = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
     catch { throw new Error("The local model did not return a valid prompt report. Try again."); }
     const optimizedPrompt = String(report.optimizedPrompt || "").trim().slice(0, 12000);
     if (!optimizedPrompt) throw new Error("The local model returned no optimized prompt.");
