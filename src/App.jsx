@@ -215,6 +215,10 @@ export default function App() {
   const [buildingStoryBible, setBuildingStoryBible] = useState(false);
   const [storyBibleStatus, setStoryBibleStatus] = useState("");
   const [storyBible, setStoryBible] = useState({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "" });
+  const [scenes, setScenes] = useState([{ id: "scene-1", title: "Scene 1 — The Arrival", description: initialScenario, location: "Traditional Chinese reception hall", time: "Day · interior", duration: 8, costumes: "Preserve each character's established wardrobe from the Story Bible and character references.", props: "Attendant carries the black wooden jade box with both hands.", transition: "Cut to the next scene; preserve spatial and story continuity.", prompt: "" }]);
+  const [activeSceneId, setActiveSceneId] = useState("scene-1");
+  const [sceneGenerating, setSceneGenerating] = useState(false);
+  const [sceneStatus, setSceneStatus] = useState("");
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -251,15 +255,15 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible };
+    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible };
     try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible]);
 
   React.useEffect(() => {
     try {
       const d = JSON.parse(localStorage.getItem("mh3-current-draft") || "null");
       if (d) {
-        setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario);
+        setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario); if (Array.isArray(d.scenes) && d.scenes.length) { setScenes(d.scenes); setActiveSceneId(d.activeSceneId || d.scenes[0].id); }
         setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
         setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); if (d.spatialMap) setSpatialMap(d.spatialMap); setNegative(d.negative ?? true);
@@ -278,7 +282,7 @@ export default function App() {
   }, []);
 
   function projectSnapshot() {
-    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, updatedAt: new Date().toISOString() };
+    return { version: 2.2, projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -292,7 +296,7 @@ export default function App() {
     saveImageBundle(`project:${item.id}`, allImages).catch(() => setGenerationError("Project duplicated, but its image bundle could not be copied."));
   }
   async function loadProject(item) {
-    setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
+    setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
     setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
     setImageAnalysis([]);
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); }
@@ -305,6 +309,30 @@ export default function App() {
   function importProject(file) {
     if (!file) return; const reader = new FileReader(); reader.onload = async () => { try { const item = JSON.parse(String(reader.result)); await loadProject(item); if (Array.isArray(item.images)) { const records = item.images.map(a => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0)); const f = new File([bytes], a.name, { type: mime }); return { ...a, file: f }; }); await saveImageBundle("current", records); const assets = await readImageBundle("current"); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); } } catch { setGenerationError("That project file is invalid or its images could not be restored."); } }; reader.readAsText(file);
   }
+  const activeScene = scenes.find(scene => scene.id === activeSceneId) || scenes[0];
+  function updateScene(id, key, value) { setScenes(old => old.map(scene => scene.id === id ? { ...scene, [key]: value } : scene)); }
+  function addScene() {
+    const id = `scene-${Date.now()}`;
+    const next = { id, title: `Scene ${scenes.length + 1}`, description: "Describe the scene's action, emotional beat, and ending state.", location: activeScene?.location || "", time: activeScene?.time || "", duration: 8, costumes: "Maintain established character identities and wardrobe unless a deliberate change is described.", props: "Preserve prop ownership and physical state from the previous scene.", transition: "Match cut from the previous scene; carry forward character positions and prop state.", prompt: "" };
+    setScenes(old => [...old, next]); setActiveSceneId(id); setSceneStatus("New scene added. Define its action and continuity before generating its prompt.");
+  }
+  function removeScene(id) {
+    if (scenes.length <= 1) { setSceneStatus("A film must contain at least one scene."); return; }
+    const next = scenes.filter(scene => scene.id !== id); setScenes(next); if (activeSceneId === id) setActiveSceneId(next[0].id); setSceneStatus("Scene removed. Remaining scene order has been preserved.");
+  }
+  async function generateActiveScenePrompt() {
+    if (!activeScene?.description?.trim()) { setSceneStatus("Add a scene description first."); return; }
+    setSceneGenerating(true); setSceneStatus("");
+    try {
+      const sequence = scenes.map((scene, index) => `${index + 1}. ${scene.title} (${scene.duration}s) — ${scene.location || "Location not specified"}; ${scene.time || "Time not specified"}. Transition: ${scene.transition || "Cut"}`).join("\n");
+      const sceneContext = `FILM-WIDE SCENE ORDER:\n${sequence}\n\nCURRENT SCENE: ${activeScene.title}\nLOCATION: ${activeScene.location}\nTIME: ${activeScene.time}\nCOSTUME CONTINUITY: ${activeScene.costumes}\nPROP CONTINUITY: ${activeScene.props}\nTRANSITION TO NEXT SCENE: ${activeScene.transition}\n\nSCENE ACTION: ${activeScene.description}\n\nGenerate only this scene's standalone video prompt. Treat the shared Story Bible and global character/prop maps as canon. Preserve character identity, wardrobe, prop ownership, location geography, and chronological state from adjacent scenes. Do not invent changes that are not specified.`;
+      const response = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: sceneContext, duration: activeScene.duration || 8, aspect, resolution, style, camera, motion, model, visionModel, images: [], references: [], keepCharacters: true, keepEnvironment: true, lockEnvironment: true, lockWardrobe: true, propContinuity, includeTimeline: false, negative: true, timeline: [], summaryText, styleOpening, audioMode, soundscape, music, characterMap, propMap, spatialMap, storyBible, promptSections: { references: false, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true } }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Scene prompt generation failed.");
+      updateScene(activeScene.id, "prompt", data.prompt || ""); setSceneStatus(`Prompt generated for ${activeScene.title}. Review it before production.`);
+    } catch (error) { setSceneStatus(error.message || "Could not generate this scene prompt."); }
+    finally { setSceneGenerating(false); }
+  }
+
   function updateTimeline(id, key, value) { setTimeline((old) => old.map((shot) => shot.id === id ? { ...shot, [key]: value } : shot)); }
   function updateShotCharacter(id, characterId, key, value) {
     setTimeline((old) => old.map((shot) => shot.id === id ? { ...shot, characterStates: { ...(shot.characterStates || {}), [String(characterId)]: { ...(shot.characterStates?.[String(characterId)] || {}), [key]: value } } } : shot));
@@ -555,7 +583,7 @@ export default function App() {
     if (!scenario.trim()) { setStoryBibleStatus("Enter a scenario first."); return; }
     setBuildingStoryBible(true); setStoryBibleStatus("Extracting established story facts with your local model…");
     try {
-      const response = await fetch("/api/story-bible", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { summaryText, styleOpening, characterMap, propMap, spatialMap, timeline, existing: storyBible } }) });
+      const response = await fetch("/api/story-bible", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { summaryText, styleOpening, characterMap, propMap, spatialMap, timeline, scenes, existing: storyBible } }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Story Bible generation failed.");
       setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(data.storyBible || {}) });
@@ -571,7 +599,7 @@ export default function App() {
     setReviewingPlan(true); setConsistencyReview(null); setRevisionStatus("Checking the full production plan for contradictions…");
     try {
       const current = captureRevisionState();
-      const response = await fetch("/api/review-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { settings: { duration, aspect, resolution, style, camera, motion }, summaryText, styleOpening, continuity: { keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity }, spatialMap, characterMap, propMap, timeline, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })), storyBible } }) });
+      const response = await fetch("/api/review-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { settings: { duration, aspect, resolution, style, camera, motion }, scenes, summaryText, styleOpening, continuity: { keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity }, spatialMap, characterMap, propMap, timeline, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })), storyBible } }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Consistency review failed.");
       setConsistencyReview(data.review || null);
@@ -657,16 +685,16 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.1</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.2</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.1</div>
+        <div className="sidebar-bottom">Production Studio · v2.2</div>
       </aside>
 
       <main className="main">
-        <header className="topbar"><div><span className="eyebrow">VIDEO PROMPT WORKSPACE</span><h1>MiniMax H3 Prompt Writer</h1><p>Plan the scene. Assign references. Generate your prompt.</p></div><div className="top-actions"><span className="autosave">{autoSaved ? "● Draft autosaved" : "Draft not saved"}</span><button className="toolbar-btn" onClick={saveProject}><Save size={14}/> Save</button><button className="toolbar-btn" onClick={duplicateProject}><CopyPlus size={14}/> Duplicate</button><button className="toolbar-btn" onClick={exportProject}><Download size={14}/> Export</button><label className="toolbar-btn import-btn"><FolderOpen size={14}/> Import<input type="file" accept="application/json,.json" onChange={(e)=>{importProject(e.target.files?.[0]);e.target.value="";}}/></label></div></header>
+        <header className="topbar"><div><span className="eyebrow">VIDEO PROMPT WORKSPACE</span><h1>MiniMax H3 Film Director</h1><p>Build connected scenes. Preserve continuity. Direct the whole film.</p></div><div className="top-actions"><span className="autosave">{autoSaved ? "● Draft autosaved" : "Draft not saved"}</span><button className="toolbar-btn" onClick={saveProject}><Save size={14}/> Save</button><button className="toolbar-btn" onClick={duplicateProject}><CopyPlus size={14}/> Duplicate</button><button className="toolbar-btn" onClick={exportProject}><Download size={14}/> Export</button><label className="toolbar-btn import-btn"><FolderOpen size={14}/> Import<input type="file" accept="application/json,.json" onChange={(e)=>{importProject(e.target.files?.[0]);e.target.value="";}}/></label></div></header>
         <div className="project-bar"><input aria-label="Project name" value={projectName} onChange={(e)=>setProjectName(e.target.value)} /><select aria-label="Saved projects" defaultValue="" onChange={(e)=>{const p=savedProjects.find(x=>x.id===e.target.value);if(p)loadProject(p);e.target.value="";}}><option value="">Open saved project…</option>{savedProjects.map(p=><option key={p.id} value={p.id}>{p.projectName}</option>)}</select><span>{savedProjects.length} saved</span></div>
         <div className="workspace">
           <section className="editor">
@@ -686,6 +714,25 @@ export default function App() {
               </div>
               {storyBibleStatus && <p className="director-status">{storyBibleStatus}</p>}
               <p className="story-bible-note">This project-level memory is saved with autosave, saved projects, and JSON export/import. It is not cross-project or permanent model memory.</p>
+            </div>
+
+            <div className="section-card multi-scene-card">
+              <div className="section-title"><span className="step">v2.2</span><div><h2>Multi-Scene Film Director</h2><p>Build a connected film sequence. The Story Bible, character identities, and prop rules remain shared across every scene.</p></div></div>
+              <div className="scene-toolbar"><div><b>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</b><small>Film order · cumulative duration {scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0)} seconds</small></div><button className="director-button" onClick={addScene}><Plus size={15}/> Add scene</button></div>
+              <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => setActiveSceneId(scene.id)}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
+              {activeScene && <div className="scene-editor">
+                <div className="scene-editor-head"><h3>Scene {scenes.findIndex(scene => scene.id === activeScene.id) + 1} details</h3><button className="remove-link" onClick={() => removeScene(activeScene.id)}><Trash2 size={13}/> Remove scene</button></div>
+                <label className="field"><span>Scene title</span><input value={activeScene.title} onChange={e => updateScene(activeScene.id, "title", e.target.value)} /></label>
+                <label className="field spaced"><span>Scene description & action</span><textarea value={activeScene.description} onChange={e => updateScene(activeScene.id, "description", e.target.value)} placeholder="What happens in this scene? Include the emotional beat and ending state." /></label>
+                <div className="settings-grid scene-settings"><label className="field"><span>Location</span><input value={activeScene.location} onChange={e => updateScene(activeScene.id, "location", e.target.value)} placeholder="Palace reception hall"/></label><label className="field"><span>Time progression</span><input value={activeScene.time} onChange={e => updateScene(activeScene.id, "time", e.target.value)} placeholder="Day · interior"/></label><label className="field"><span>Scene duration (seconds)</span><input type="number" min="1" max="600" value={activeScene.duration} onChange={e => updateScene(activeScene.id, "duration", Math.max(1, Number(e.target.value) || 1))}/></label></div>
+                <label className="field spaced"><span>Costume & character state continuity</span><textarea value={activeScene.costumes} onChange={e => updateScene(activeScene.id, "costumes", e.target.value)} placeholder="Wardrobe, injuries, appearance, emotional/physical state…"/></label>
+                <label className="field spaced"><span>Props & ownership continuity</span><textarea value={activeScene.props} onChange={e => updateScene(activeScene.id, "props", e.target.value)} placeholder="Who carries each prop? What changes or remains the same?"/></label>
+                <label className="field spaced"><span>Transition to next scene</span><textarea value={activeScene.transition} onChange={e => updateScene(activeScene.id, "transition", e.target.value)} placeholder="Hard cut, match cut, dissolve, time jump, carry-over action…"/></label>
+                <div className="scene-generate-row"><button className="director-button" onClick={generateActiveScenePrompt} disabled={sceneGenerating || !localStatus.ok}><WandSparkles size={15}/>{sceneGenerating ? "Generating scene prompt…" : "Generate this scene's prompt"}</button><span>Uses shared Story Bible + cast + prop continuity.</span></div>
+                {activeScene.prompt && <><label className="field spaced"><span>Generated scene prompt · editable</span><textarea className="scene-prompt-output" value={activeScene.prompt} onChange={e => updateScene(activeScene.id, "prompt", e.target.value)}/></label><button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(activeScene.prompt)}><Copy size={14}/> Copy scene prompt</button></>}
+              </div>}
+              {sceneStatus && <p className="director-status">{sceneStatus}</p>}
+              <p className="story-bible-note">Scene order is the film timeline. Each scene stores its own prompt and production notes. The Story Bible and global cast/prop maps are shared project-wide.</p>
             </div>
 
             <div className="section-card revision-card">

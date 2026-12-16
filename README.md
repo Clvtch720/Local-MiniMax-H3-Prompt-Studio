@@ -1,4 +1,22 @@
-# MiniMax H3 Prompt Studio v2.1
+# MiniMax H3 Prompt Studio v2.2 — Multi-Scene Film Director
+
+## What's new in v2.2
+
+- **Multi-scene film planning:** create, select, edit, and remove connected scenes in film order.
+- **Shared Story Bible:** every scene prompt receives the same project-level premise, world rules, character facts, prop facts, continuity rules, and unresolved story threads.
+- **Character identity continuity:** scene prompt generation includes the shared character map and instructs the local model to preserve identity across scenes.
+- **Costume and character-state tracking:** each scene has dedicated wardrobe/state continuity notes.
+- **Props and ownership tracking:** each scene records prop state and ownership expectations.
+- **Location and time progression:** define each scene's location, time, and duration; the scene list displays cumulative film duration.
+- **Scene transitions:** specify how each scene connects to the next, including cuts, match cuts, dissolves, time jumps, and carry-over action.
+- **Individual scene prompts:** generate, edit, and copy a separate local-AI prompt for each scene. Scene prompts include the ordered film outline and shared continuity context.
+- **Portable project data:** scenes and their generated prompts are included in browser autosave, saved projects, and JSON export/import. Existing v2.2 projects remain importable and receive a starter scene based on their scenario.
+
+## Existing v2.2 features retained
+
+All v2.2 capabilities remain: reference-image management, character and prop maps, shot timeline and continuity ledger, storyboard, spatial geography, Story Bible extraction, Iterative Director, production consistency review, prompt history, and local Ollama generation.
+
+# MiniMax H3 Prompt Studio v2.2
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
 
@@ -178,7 +196,7 @@ The zone diagram is a planning aid, not a measured floor plan or a guarantee tha
 - AI findings are advisory and must be checked against the actual scenario and reference images.
 
 
-## What's new in v2.1 — Story Bible & Director Memory
+## What's new in v2.2 — Story Bible & Director Memory
 
 - Adds an editable project-level Story Bible with premise, world rules, character facts and relationships, important prop facts, continuity rules, and unresolved story threads.
 - Use **Extract facts from this project** to ask the local Ollama text model to build or refresh the Story Bible from the scenario, cast/prop maps, geography, and shot timeline. The extractor is instructed to use supported facts only and leave uncertainty unresolved.
