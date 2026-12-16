@@ -52,5 +52,18 @@ test('manually edited prompt is labeled for human review', () => {
 
 test('shot approval stays unavailable until the current image bundle has hydrated', () => {
   assert.match(app, /sceneConfirmed:\s*sceneBreakdownConfirmed\s*&&\s*imageBundleReady/);
-  assert.match(app, /finally\(\(\)\s*=>\s*setImageBundleReady\(true\)\)/);
+  assert.match(app, /setImageBundleReady\(true\);\s*hydrated\.current\s*=\s*true/);
+});
+
+test('current project draft is stored in IndexedDB with a legacy localStorage fallback', () => {
+  assert.match(app, /indexedDB\.open\(IMAGE_DB, 2\)/);
+  assert.match(app, /createObjectStore\("drafts"\)/);
+  assert.match(app, /saveCurrentDraftRecord\(draft\)/);
+  assert.match(app, /readCurrentDraftRecord\(\)/);
+  assert.match(app, /localStorage\.getItem\("mh3-current-draft"\)/);
+});
+
+test('autosave failures are visible instead of silently swallowed', () => {
+  assert.match(app, /Save failed:/);
+  assert.match(app, /title=\{persistenceMessage\}/);
 });
