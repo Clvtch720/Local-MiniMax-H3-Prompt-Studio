@@ -1,6 +1,10 @@
-# MiniMax H3 Prompt Studio v1.5
+# MiniMax H3 Prompt Studio v1.6
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
+
+## What's new in v1.6
+
+- Live per-shot storyboard sketches, linked reference tokens, editable composition notes, a chronological storyboard overview, and offline HTML export.
 
 ## What's new in v1.5
 
@@ -121,3 +125,11 @@ git commit -m "MiniMax H3 Prompt Studio v1.4"
 - Geography settings are included in browser autosave, saved projects, and JSON export/import.
 
 The zone diagram is a planning aid, not a measured floor plan or a guarantee that a video model will reproduce exact coordinates.
+
+
+### v1.6 — Director's Storyboard & Visual Shot Planner
+- Adds a live schematic storyboard frame to every shot, based on framing, camera angle, visible characters, and the shot continuity ledger.
+- Adds editable storyboard notes and a per-shot link to an uploaded reference image token.
+- Adds a chronological storyboard sequence with shot timing, coverage role, and linked reference thumbnail.
+- Exports a self-contained, print-friendly HTML storyboard document that can be opened offline and printed or saved as PDF.
+- Storyboard guidance is included in the local generation request; sketches are planning aids, not rendered reference images.

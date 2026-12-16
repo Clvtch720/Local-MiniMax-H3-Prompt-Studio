@@ -109,6 +109,7 @@ Rules:
 - For start and final frames, preserve their distinct roles and describe a coherent transition between them without changing unrelated design details.
 - Describe visible actions chronologically with physically plausible movement and continuity.
 - Treat each timeline entry as a complete shot-direction record. Respect its camera angle, framing/shot size, camera movement, screen direction/axis, character blocking, transition, and optional dialogue fields.
+- Treat storyboard reference tokens and storyboard notes on each timeline entry as additional visual planning guidance. A schematic storyboard is only a blocking/composition aid, not a literal image reference; do not invent visual elements from it.
 - Treat each shot's cinematic coverage plan as explicit editorial intent: honor its coverage role (master, two-shot, over-the-shoulder, single, reaction, insert, cutaway, POV), visible-character list, focus subject, eyeline target, camera side of the 180-degree axis, and paired reverse-shot ID. Do not add coverage shots that are not present in the authored timeline.
 - Keep paired reverse shots on a consistent established axis and maintain matching eyelines, screen positions, and shot/reverse-shot geography. A camera-side change requires a clearly motivated axis crossing or a neutral re-establishing shot; never reverse left/right relationships merely to vary composition.
 - Camera coverage changes what the viewer sees, not the room's physical layout or the positions of off-screen characters. Do not relocate background guests to fit a new frame.
