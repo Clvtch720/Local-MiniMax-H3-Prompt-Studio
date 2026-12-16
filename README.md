@@ -1,4 +1,14 @@
-# MiniMax H3 Prompt Studio — v2.9.2
+# MiniMax H3 Prompt Studio — v2.9.3
+
+## v2.9.3 — Workflow validation and gate hardening
+
+- Extracts scene confirmation, shot fingerprinting, shot validation, lock evaluation, and handoff eligibility into a pure workflow-rules module shared by the application and automated tests.
+- Adds Node's built-in test suite for scene confirmation invalidation, shot fingerprint changes, reference metadata changes, required shot fields, timing bounds, chronological order, approval lock state, and draft-vs-production handoff behavior.
+- Includes reference asset identity (stable upload ID, file name, size, and type) in the shot approval fingerprint so replacing an uploaded reference invalidates approval. Shot approval remains unavailable until the active project image bundle finishes loading.
+- Makes non-timeline prompt generation explicitly a **draft**, not an approved production handoff. Timeline-based generation still requires a current shot lock.
+- Displays the generated prompt's provenance: non-timeline draft, currently approved timeline output, or timeline output whose approval has become stale.
+- Adds `npm test` for repeatable workflow-rule verification.
+- These are local client-side workflow safeguards, not tamper-proof server authorization.
 
 A local-first pre-production, continuity-review, and MiniMax H3 prompt-authoring workspace. The application uses React + Vite, an Express local API, and Ollama running on your computer. It helps turn a screenplay or story outline into a reviewed scene plan, a timed shot sequence, continuity records, and production handoff documents.
 
@@ -231,9 +241,21 @@ The PNG contact sheet is rendered locally in the browser with Canvas. It is not 
 
 Prompt and image analysis requests go through the local Express API to the configured Ollama endpoint. No cloud LLM provider is added by this release.
 
+## Automated workflow tests
+
+Run the workflow-rule and UI-integration assertions with Node.js (no Ollama connection is required):
+
+```powershell
+npm test
+```
+
+The suite verifies scene confirmation, fingerprint invalidation, shot validation, approval-lock state, timeline handoff restrictions, production export guards, and draft/stale/user-edited prompt labels. It does not replace a full browser end-to-end test.
+
 ## Architecture and API
 
 - `src/App.jsx` — React application, project state, production workflow, approval logic, and exports.
+- `src/workflow-gates.js` — shared, pure workflow fingerprinting, validation, and gate rules.
+- `tests/` — Node built-in unit and UI-integration assertion tests.
 - `src/styles.css` and `src/index.css` — application styling.
 - `server/index.js` — Express API and Ollama integration.
 - `vite.config.js` — Vite development configuration/proxy.
@@ -274,7 +296,7 @@ Check browser localStorage and IndexedDB availability. Restore from a project JS
 
 ## Known limitations and enforcement boundaries
 
-- v2.9.2 does not generate cinematic storyboard images or videos.
+- v2.9.3 does not generate cinematic storyboard images or videos.
 - Storyboard sketches are schematic planning aids.
 - ComfyUI, FramePack, and external image/video backends are not connected.
 - The approval checks are implemented in the application workflow/UI. They are not a server-side authorization system or tamper-proof security boundary.
@@ -284,6 +306,12 @@ Check browser localStorage and IndexedDB availability. Restore from a project JS
 - A full dependency installation and browser end-to-end run must be performed on the target computer before production use. Do not infer a successful build from static checks alone.
 
 ## Version history
+
+### v2.9.3 — Workflow validation and gate hardening
+
+- Extracts shared workflow gate rules and adds 14 automated rule/integration tests.
+- Includes reference upload identity and file metadata in approval fingerprints.
+- Labels non-timeline prompt outputs as drafts and marks timeline prompts stale if their original approved fingerprint no longer matches the current locked sequence.
 
 ### v2.9.2 — Workflow enforcement correction and documentation consolidation
 
@@ -323,4 +351,5 @@ Earlier releases and detailed feature notes (v2.5 through v1.0) are preserved in
 
 - [`docs/WORKFLOW_STANDARD.md`](docs/WORKFLOW_STANDARD.md) — binding production workflow and acceptance criteria.
 - [`docs/WORKFLOW_COMPLIANCE_AUDIT.md`](docs/WORKFLOW_COMPLIANCE_AUDIT.md) — source-code audit of the current gates and their limitations.
+- [`docs/WORKFLOW_TEST_REPORT.md`](docs/WORKFLOW_TEST_REPORT.md) — automated test results and checks that still require a Windows/browser run.
 - [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md) — historical README content supplied for this upgrade.

@@ -1,7 +1,7 @@
 # MiniMax H3 Prompt Studio — Official Production Workflow Standard
 
 **Status:** Confirmed project standard  
-**Effective release:** v2.9.2  
+**Effective release:** v2.9.3  
 **Creative approval authority:** User / human director  
 **AI authority:** Advisory and draft-producing only
 
@@ -67,7 +67,7 @@ If current production data differs from the approved fingerprint, approval is st
 
 ## 7. Production gate
 
-A current valid approval is required for timeline-based prompt generation and production exports: storyboard HTML, storyboard PNG, production dossier, and shot-list CSV. Draft saving and project JSON backup remain available before approval. Non-timeline and per-scene prompt drafts must not be mislabeled as approved timeline handoffs.
+A current valid approval is required for timeline-based prompt generation and production exports: storyboard HTML, storyboard PNG, production dossier, and shot-list CSV. Draft saving and project JSON backup remain available before approval. Non-timeline and per-scene prompt drafts may be created before approval, but the UI must explicitly label them as drafts and must never present them as approved timeline handoffs. If a previously generated timeline prompt loses its current approval, the UI must identify it as stale.
 
 ## 8. Continuity domains
 
@@ -116,4 +116,6 @@ Production exports must reflect approved shot data and identify project/version.
 - [ ] Stale approval blocks timeline prompt generation and production exports.
 - [ ] AI reviews remain advisory and non-destructive.
 - [ ] Project backup remains available at all stages.
-- [ ] Documentation accurately states implemented gates and limitations.
+- [x] Documentation accurately states implemented gates and limitations.
+- [x] Automated workflow rule and UI-integration assertions run with `npm test`.
+- [x] Prompt provenance distinguishes draft, user-edited, current approved, and stale timeline output.
