@@ -1,4 +1,4 @@
-# MiniMax H3 Prompt Studio v1.8
+# MiniMax H3 Prompt Studio v2.1
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
 
@@ -176,3 +176,13 @@ The zone diagram is a planning aid, not a measured floor plan or a guarantee tha
 - Review is read-only: it never silently changes the production plan. Apply any corrections yourself through the editor or Iterative Director.
 - Uses the configured local Ollama text model; no cloud API or per-review fee.
 - AI findings are advisory and must be checked against the actual scenario and reference images.
+
+
+## What's new in v2.1 — Story Bible & Director Memory
+
+- Adds an editable project-level Story Bible with premise, world rules, character facts and relationships, important prop facts, continuity rules, and unresolved story threads.
+- Use **Extract facts from this project** to ask the local Ollama text model to build or refresh the Story Bible from the scenario, cast/prop maps, geography, and shot timeline. The extractor is instructed to use supported facts only and leave uncertainty unresolved.
+- Story Bible content is included in browser draft autosave, saved project snapshots, JSON export/import, iterative revision context, full-plan consistency review, and final prompt generation.
+- Prompt generation and revisions are instructed to treat confirmed Story Bible facts as project canon and not invent resolutions for open threads.
+- Story Bible is project-scoped browser data, not permanent model memory and not automatically shared between projects. Edit and verify AI-extracted facts; the model may misread or omit details.
+- All extraction runs through the local Ollama server. No cloud LLM API is used.

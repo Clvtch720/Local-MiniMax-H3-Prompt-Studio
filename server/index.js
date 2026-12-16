@@ -97,6 +97,35 @@ Use IDs as integers starting at 1. Output no extra keys outside this structure.`
   }
 });
 
+app.post("/api/story-bible", async (req, res) => {
+  const { model, scenario, current = {} } = req.body || {};
+  if (!String(scenario || "").trim()) return res.status(400).json({ error: "Enter a scenario before building the Story Bible." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const safeInput = {
+    scenario: String(scenario).slice(0, 8000),
+    scene_summary: String(current.summaryText || "").slice(0, 3000),
+    style_opening: String(current.styleOpening || "").slice(0, 2000),
+    characters: Array.isArray(current.characterMap) ? current.characterMap.slice(0, 30) : [],
+    props: Array.isArray(current.propMap) ? current.propMap.slice(0, 30) : [],
+    geography: current.spatialMap || {},
+    shots: Array.isArray(current.timeline) ? current.timeline.slice(0, 30) : [],
+    existing_story_bible: current.existing || {}
+  };
+  const system = `You are a meticulous story editor and script supervisor. Extract a concise project-level Story Bible using ONLY facts explicitly supported by the supplied scenario and production plan. Do not invent backstory, motivations, relationships, history, worldbuilding, prop meaning, or resolutions. Mark uncertainty as unresolved in openThreads rather than guessing. Preserve explicit facts from the existing Story Bible unless contradicted by newer explicit user-authored scenario/plan data; if there is a conflict, record it in openThreads and do not silently choose. Return ONLY valid JSON with exactly these string keys: {"premise":"...","worldRules":"...","characterFacts":"...","propFacts":"...","continuityRules":"...","openThreads":"..."}. Use concise bullet-like lines separated by newlines. Empty string is allowed when there is no supported information. Distinguish explicit facts from uncertain items.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(safeInput, null, 2) }], options: { temperature: 0.1 }, keep_alive: "5m", format: "json" });
+    let bible;
+    try { bible = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model did not return a valid Story Bible. Try again."); }
+    const fields = ["premise", "worldRules", "characterFacts", "propFacts", "continuityRules", "openThreads"];
+    const storyBible = Object.fromEntries(fields.map(key => [key, typeof bible?.[key] === "string" ? bible[key].slice(0, 5000) : ""]));
+    res.json({ storyBible, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Local Story Bible extraction failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/revise-plan", async (req, res) => {
   const { instruction, model, scenario, current } = req.body || {};
   if (!String(instruction || "").trim()) return res.status(400).json({ error: "Enter a revision instruction." });
@@ -108,10 +137,10 @@ app.post("/api/revise-plan", async (req, res) => {
     summaryText: current.summaryText, styleOpening: current.styleOpening,
     audio: { audioMode: current.audioMode, soundscape: current.soundscape, music: current.music },
     continuity: { keepCharacters: current.keepCharacters, keepEnvironment: current.keepEnvironment, lockEnvironment: current.lockEnvironment, lockWardrobe: current.lockWardrobe, propContinuity: current.propContinuity },
-    spatialMap: current.spatialMap, characterMap: current.characterMap, propMap: current.propMap,
+    spatialMap: current.spatialMap, characterMap: current.characterMap, propMap: current.propMap, storyBible: current.storyBible || {},
     timeline: current.timeline, references: current.references
   };
-  const system = `You are an expert film director and script supervisor editing an existing video production plan. Return ONLY valid JSON. Make the smallest possible patch that fulfills the user's instruction. CRITICAL: do not rewrite the scenario, project name, image references, reference tokens, IDs, or any field not required by the instruction. Preserve all existing user-authored constraints. Do not create, delete, reorder, or renumber shots, characters, or props. Do not alter shot timing unless the instruction explicitly requests timing/duration changes. If the instruction is ambiguous or conflicts with a hard continuity constraint, return an empty updates object and explain why. Only return fields that genuinely need to change.
+  const system = `You are an expert film director and script supervisor editing an existing video production plan. Return ONLY valid JSON. Make the smallest possible patch that fulfills the user's instruction. CRITICAL: do not rewrite the scenario, project name, image references, reference tokens, IDs, or any field not required by the instruction. Treat the supplied Story Bible as established project canon; never contradict it unless the user explicitly instructs a canon change. Preserve all existing user-authored constraints. Do not create, delete, reorder, or renumber shots, characters, or props. Do not alter shot timing unless the instruction explicitly requests timing/duration changes. If the instruction is ambiguous or conflicts with a hard continuity constraint, return an empty updates object and explain why. Only return fields that genuinely need to change.
 Allowed updates keys: duration (number from 4,5,6,8,10,12,15), aspect (9:16,16:9,1:1,4:3,3:4), resolution (720p,1080p,4K (prompt target)), style, camera, motion, summaryText, styleOpening, audioMode, soundscape, music, keepCharacters (boolean), keepEnvironment (boolean), lockEnvironment (boolean), lockWardrobe (boolean), propContinuity, spatialMap (partial object with orientation, anchor, preserveBackground), timeline (array of {id,changes}), characterMap (array of {id,changes}), propMap (array of {id,changes}). For timeline changes use only relevant existing fields such as action, cameraAngle, framing, cameraMove, screenDirection, blocking, transition, dialogue, coverageRole, cameraAxisSide, visibleCharacters, focusSubject, eyelineTarget, reversePairId, sceneAssignment, storyboardReferenceId, storyboardNotes, characterStates, propStates, start, end. Character changes may use name, role, referenceId, continuity, homeZone, facing. Prop changes may use name, owner, referenceId, handling. Do not return IDs that do not exist in the supplied plan. Do not invent Picture tokens. Output shape: {"updates":{},"explanation":"short plain-language summary","warnings":[]}.`;
   try {
     const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify({ instruction: String(instruction).slice(0, 3000), current_plan: safeCurrent }, null, 2) }], options: { temperature: 0.15 }, keep_alive: "5m", format: "json" });
@@ -154,10 +183,10 @@ app.post("/api/review-plan", async (req, res) => {
     scenario: String(scenario || "").slice(0, 6000),
     settings: current.settings || {}, summaryText: current.summaryText || "", styleOpening: current.styleOpening || "",
     continuity: current.continuity || {}, spatialMap: current.spatialMap || {},
-    characters: current.characterMap || [], props: current.propMap || [], timeline: current.timeline || [],
+    characters: current.characterMap || [], props: current.propMap || [], storyBible: current.storyBible || {}, timeline: current.timeline || [],
     references: current.references || []
   };
-  const system = `You are a meticulous film script supervisor and production continuity auditor. Review the supplied production plan for meaningful internal contradictions, continuity breaks, impossible timing, mismatched reference authority/scope, inconsistent character or prop states, screen-direction/180-degree-axis conflicts, and scenario-vs-shot-list mismatches. Do NOT rewrite or repair anything. Return ONLY valid JSON in this exact shape: {"overall":"Consistent"|"Review recommended"|"Conflicts found","summary":"short assessment","issues":[{"severity":"high"|"medium"|"low","category":"Timing"|"Character continuity"|"Prop continuity"|"Spatial continuity"|"Camera continuity"|"Reference conflict"|"Scenario mismatch"|"Audio"|"Other","title":"short title","detail":"specific explanation grounded in supplied fields","affected":"shot/character/prop identifiers or section","suggestion":"a concrete optional fix"}]}. Only report actionable issues supported by the data. Do not invent facts. Distinguish a definite contradiction from a possible ambiguity. If there are no issues, return an empty issues array and say so. Maximum 12 issues. This is advisory analysis, not a guarantee of renderer behavior.`;
+  const system = `You are a meticulous film script supervisor and production continuity auditor. Treat Story Bible entries as established canon unless explicitly marked unresolved. Review the supplied production plan for contradictions against that canon, as well as meaningful internal contradictions, continuity breaks, impossible timing, mismatched reference authority/scope, inconsistent character or prop states, screen-direction/180-degree-axis conflicts, and scenario-vs-shot-list mismatches. Do NOT rewrite or repair anything. Return ONLY valid JSON in this exact shape: {"overall":"Consistent"|"Review recommended"|"Conflicts found","summary":"short assessment","issues":[{"severity":"high"|"medium"|"low","category":"Timing"|"Character continuity"|"Prop continuity"|"Spatial continuity"|"Camera continuity"|"Reference conflict"|"Scenario mismatch"|"Audio"|"Other","title":"short title","detail":"specific explanation grounded in supplied fields","affected":"shot/character/prop identifiers or section","suggestion":"a concrete optional fix"}]}. Only report actionable issues supported by the data. Do not invent facts. Distinguish a definite contradiction from a possible ambiguity. If there are no issues, return an empty issues array and say so. Maximum 12 issues. This is advisory analysis, not a guarantee of renderer behavior.`;
   try {
     const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(safePlan, null, 2) }], options: { temperature: 0.1 }, keep_alive: "5m", format: "json" });
     let review;
@@ -178,7 +207,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
-    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], spatialMap = {}, qualityReport = [], referenceConflicts = [], promptSections = {}
+    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], spatialMap = {}, qualityReport = [], referenceConflicts = [], promptSections = {}, storyBible = {}
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -227,6 +256,7 @@ app.post("/api/generate", async (req, res) => {
 
 Rules:
 - Preserve the user's story, characters, actions, and intended meaning. Do not add plot events that were not requested.
+- Treat the supplied project Story Bible as established canon. Preserve its confirmed facts across every shot; do not invent resolutions for open threads or contradict canon to make a shot more dramatic.
 - Use exact image reference tokens such as <Picture1>. Never invent, renumber, omit, or alter supplied tokens.
 - Treat each image description as visual evidence for its matching token. Do not confuse one reference with another.
 - Explicitly explain what each image controls using its assigned control role, authority level, scope, and relationship notes. A primary authority governs only its stated scope; supporting references may add detail but must not override primary references; inspiration-only references may influence mood but must not dictate exact identity, layout, or object design. Keep image responsibilities separate.
@@ -265,6 +295,7 @@ Rules:
       video_settings: { duration_seconds: duration, aspect_ratio: aspect, resolution_target: resolution, visual_style: style, camera_direction: camera, motion_direction: motion },
       image_references: referenceList,
       locally_analyzed_images: imageDescriptions,
+      project_story_bible: storyBible,
       scene_summary: summaryText,
       style_opening: styleOpening,
       user_authored_shot_timeline: timeline,

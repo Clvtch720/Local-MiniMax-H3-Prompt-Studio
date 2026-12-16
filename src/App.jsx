@@ -212,6 +212,9 @@ export default function App() {
   const [revisionUndo, setRevisionUndo] = useState(null);
   const [reviewingPlan, setReviewingPlan] = useState(false);
   const [consistencyReview, setConsistencyReview] = useState(null);
+  const [buildingStoryBible, setBuildingStoryBible] = useState(false);
+  const [storyBibleStatus, setStoryBibleStatus] = useState("");
+  const [storyBible, setStoryBible] = useState({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "" });
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -248,9 +251,9 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections };
+    const draft = { projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible };
     try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible]);
 
   React.useEffect(() => {
     try {
@@ -261,7 +264,7 @@ export default function App() {
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
         setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); if (d.spatialMap) setSpatialMap(d.spatialMap); setNegative(d.negative ?? true);
         if (Array.isArray(d.timeline)) setTimeline(d.timeline); setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
-        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || ""); if (d.promptSections) setPromptSections(d.promptSections);
+        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || ""); if (d.promptSections) setPromptSections(d.promptSections); if (d.storyBible) setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...d.storyBible });
       }
     } catch { /* ignore an invalid local draft */ }
     readImageBundle("current").then((assets) => {
@@ -275,7 +278,7 @@ export default function App() {
   }, []);
 
   function projectSnapshot() {
-    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, updatedAt: new Date().toISOString() };
+    return { version: 1, projectName, scenario, duration, aspect, resolution, style, camera, motion, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -290,7 +293,7 @@ export default function App() {
   }
   async function loadProject(item) {
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
-    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true });
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
     setImageAnalysis([]);
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); }
   }
@@ -522,7 +525,7 @@ export default function App() {
     setRevising(true); setRevisionStatus("Asking the local director for a focused revision…"); setGenerationError("");
     try {
       const current = captureRevisionState();
-      const response = await fetch("/api/revise-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instruction: revisionInstruction, model, scenario, current: { ...current, projectName, timeline, characterMap, propMap, spatialMap, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })) } }) });
+      const response = await fetch("/api/revise-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instruction: revisionInstruction, model, scenario, current: { ...current, projectName, timeline, characterMap, propMap, spatialMap, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })), storyBible } }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Revision failed.");
       const patch = data.patch || {};
@@ -548,12 +551,27 @@ export default function App() {
     finally { setRevising(false); }
   }
 
+  async function buildStoryBible() {
+    if (!scenario.trim()) { setStoryBibleStatus("Enter a scenario first."); return; }
+    setBuildingStoryBible(true); setStoryBibleStatus("Extracting established story facts with your local model…");
+    try {
+      const response = await fetch("/api/story-bible", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { summaryText, styleOpening, characterMap, propMap, spatialMap, timeline, existing: storyBible } }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Story Bible generation failed.");
+      setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(data.storyBible || {}) });
+      setStoryBibleStatus("Story Bible updated from the current scenario and production plan. Review and edit every fact before relying on it.");
+    } catch (error) { setStoryBibleStatus(error.message || "Could not build the Story Bible locally."); }
+    finally { setBuildingStoryBible(false); }
+  }
+
+  function updateStoryBible(key, value) { setStoryBible(old => ({ ...old, [key]: value })); }
+
   async function reviewProductionPlan() {
     if (!localStatus.ok) { setRevisionStatus("Ollama is not connected. Start Ollama and try again."); return; }
     setReviewingPlan(true); setConsistencyReview(null); setRevisionStatus("Checking the full production plan for contradictions…");
     try {
       const current = captureRevisionState();
-      const response = await fetch("/api/review-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { settings: { duration, aspect, resolution, style, camera, motion }, summaryText, styleOpening, continuity: { keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity }, spatialMap, characterMap, propMap, timeline, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })) } }) });
+      const response = await fetch("/api/review-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { settings: { duration, aspect, resolution, style, camera, motion }, summaryText, styleOpening, continuity: { keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity }, spatialMap, characterMap, propMap, timeline, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })), storyBible } }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Consistency review failed.");
       setConsistencyReview(data.review || null);
@@ -582,7 +600,7 @@ export default function App() {
       finalImageId: findId(finalImage),
       references: references.map((r) => ({ id: findId(r), category: r.category, name: r.name })),
       camera_coverage_plan: timeline.map((shot, index) => ({ shot_number: index + 1, coverage_role: shot.coverageRole || "Not specified", camera_axis_side: shot.cameraAxisSide || "Not specified", visible_characters: shot.visibleCharacters || "Not specified", focus_subject: shot.focusSubject || "Not specified", eyeline_target: shot.eyelineTarget || "Not specified", reverse_shot_partner_id: shot.reversePairId || null })),
-      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, qualityReport, referenceConflicts, promptSections
+      keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, includeTimeline, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, qualityReport, referenceConflicts, promptSections, storyBible
     };
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -639,12 +657,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v1.9</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.1</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.0</div>
+        <div className="sidebar-bottom">Production Studio · v2.1</div>
       </aside>
 
       <main className="main">
@@ -658,6 +676,16 @@ export default function App() {
               <textarea className="scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="Describe the scene, characters, actions, and what should happen..."/>
               <div className="field-foot"><span>Be specific about who does what, where, and in what order.</span><span>{scenario.length} characters</span></div>
               <div className="ai-director-box"><div><b><Sparkles size={15}/> One-Click AI Director</b><p>Analyze your scenario and uploaded images, then automatically fill the production settings, cast, props, geography, shot timeline, camera coverage, continuity and audio.</p></div><button className="director-button" onClick={runAIDirector} disabled={directing || generating || !localStatus.ok}><WandSparkles size={16}/>{directing ? "Building project locally…" : "Auto-build entire project"}</button>{directorStatus && <p className="director-status">{directorStatus}</p>}</div>
+            </div>
+
+            <div className="section-card story-bible-card">
+              <div className="section-title"><span className="step">AI</span><div><h2>Story Bible & Director Memory</h2><p>Keep established facts, world rules, character relationships, prop facts, and unresolved story threads together across scenes.</p></div></div>
+              <div className="story-bible-toolbar"><button className="director-button" onClick={buildStoryBible} disabled={buildingStoryBible || revising || reviewingPlan || directing || generating || !localStatus.ok}><WandSparkles size={15}/>{buildingStoryBible ? "Building story bible locally…" : "Extract facts from this project"}</button><span>Generated locally from your scenario and current plan. You remain the authority.</span></div>
+              <div className="story-bible-grid">
+                {[ ["premise","Core premise / story facts","What is established as true in this story?"], ["worldRules","World rules & setting","Historical period, location rules, social customs, physical constraints…"], ["characterFacts","Character facts & relationships","Identity, roles, motivations explicitly established, relationships, status…"], ["propFacts","Important objects & ownership","What each important prop is, who owns or carries it, and why it matters…"], ["continuityRules","Persistent continuity rules","Facts that must remain true across all scenes and shots…"], ["openThreads","Open threads / unresolved questions","Events not yet resolved; do not let the AI invent an answer…"] ].map(([key,label,placeholder]) => <label className="field" key={key}><span>{label}</span><textarea value={storyBible[key] || ""} onChange={e=>updateStoryBible(key,e.target.value)} placeholder={placeholder}/></label>)}
+              </div>
+              {storyBibleStatus && <p className="director-status">{storyBibleStatus}</p>}
+              <p className="story-bible-note">This project-level memory is saved with autosave, saved projects, and JSON export/import. It is not cross-project or permanent model memory.</p>
             </div>
 
             <div className="section-card revision-card">
