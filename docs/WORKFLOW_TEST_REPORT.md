@@ -1,32 +1,31 @@
-# Workflow Test Report — v2.9.4
+# Workflow Test Report — v2.9.5
 
 ## Automated result
 
-- Command: `npm test`
-- Runner: Node.js built-in test runner (`node --test`)
-- Result: **16 passed, 0 failed**.
+- Command: `npm test` (`node --test`)
+- Result: **20 passed, 0 failed**.
 
 ## Coverage
 
-- All v2.9.3 scene confirmation, shot fingerprint, approval, handoff, and export gate tests.
-- Current draft is written to IndexedDB with a versioned database schema.
-- Existing localStorage draft remains a backward-compatible restore fallback.
-- Persistence errors are surfaced in the workspace header rather than silently hidden.
-- Workspace hydration waits for draft restoration and image-bundle restoration.
+- All v2.9.3 workflow gates, fingerprints, approval, handoff, and export checks.
+- v2.9.4 IndexedDB draft persistence and visible save-state checks.
+- Explicit bedroom location overrides conflicting reception-hall geography defaults.
+- Consistent reception-hall geography remains valid when it agrees with the authored scene location.
+- Multi-scene projects receive separate environment locks per scene.
+- Conflicting scene summaries and style-opening set descriptions are detected.
+- Prompt generation sends authored scenes and appends mandatory environment/story-action continuity locks.
 
 ## Static checks
 
-- `node --check src/workflow-gates.js`: passed.
 - `node --check server/index.js`: passed.
-- `node --check vite.config.js`: passed.
-- TypeScript JSX parser/transpilation check: passed.
-- `npm test`: 16 passed, 0 failed.
+- `node --check src/prompt-continuity.js`: passed.
+- `package.json` JSON parse: passed.
+- `npm test`: 20 passed, 0 failed.
 - ZIP integrity: checked after packaging.
 
 ## Not verified in this environment
 
-- `node_modules` is not included in the uploaded project, and a Vite production build has not yet been run.
-- Real browser IndexedDB persistence, refresh recovery, storage-quota behavior, and Windows-specific runtime behavior must still be tested on the user's computer.
-- Ollama generation and full browser end-to-end behavior have not been tested here.
-
-Do not interpret the automated workflow tests as proof that the browser persistence fix has passed on the user's machine. The next acceptance test is to run v2.9.4, edit a draft, wait for the header to report it saved, refresh Chrome, and verify that the same draft returns without importing JSON.
+- Dependency installation timed out, so the Vite production build and JSX transpilation were not verified.
+- Real Ollama prompt generation was not run here.
+- Actual browser UI behavior and generated prompt quality must be tested on the user's Windows computer with their selected Ollama model.
+- The prompt continuity locks reduce contradictory source context but cannot guarantee how a downstream video model renders the prompt.

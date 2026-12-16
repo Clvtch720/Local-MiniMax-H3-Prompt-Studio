@@ -12,3 +12,11 @@
 
 - Shared workflow gate validation, approval fingerprinting, reference identity invalidation, and production handoff checks.
 - Draft/stale prompt labeling and workflow integration tests.
+
+## v2.9.5 — AI prompt continuity correction
+
+- Adds a deterministic prompt-continuity context built from the authored scenario, scene locations, scene descriptions, and shot timeline.
+- Makes explicit scene locations outrank conflicting global spatial-map defaults; for example, a bedroom scene cannot inherit a stale reception-hall aisle/dais layout.
+- Sends authored scene descriptions to prompt generation and requires all described story outcomes to be represented in existing shots where feasible, without adding shots or inventing events.
+- Appends mandatory environment and story-action continuity locks to generated prompts so essential source beats are not left solely to the local model's interpretation.
+- Adds regression tests for bedroom/reception-hall conflicts and consistent-location preservation.

@@ -1,4 +1,4 @@
-# MiniMax H3 Prompt Studio — v2.9.3
+# MiniMax H3 Prompt Studio — v2.9.5
 
 ## v2.9.3 — Workflow validation and gate hardening
 
@@ -23,6 +23,7 @@ A local-first pre-production, continuity-review, and MiniMax H3 prompt-authoring
 - [Official production workflow](#official-production-workflow)
 - [Confirmation and approval gates](#confirmation-and-approval-gates)
 - [Continuity and AI review](#continuity-and-ai-review)
+- [Prompt continuity correction](#prompt-continuity-correction)
 - [Exports](#exports)
 - [Saving, backups, and privacy](#saving-backups-and-privacy)
 - [Architecture and API](#architecture-and-api)
@@ -216,6 +217,10 @@ The application includes continuity records and review helpers for:
 
 AI reviews are advisory and non-destructive. The model may be wrong or incomplete; verify findings against the source and actual references. The app does not perform biometric face recognition and cannot guarantee that a downstream video model will preserve identity.
 
+## Prompt continuity correction
+
+Prompt generation uses the authored scenario and scene descriptions as story authority. Scene locations take precedence over conflicting global spatial-map defaults. The generated prompt includes a mandatory continuity lock for the authored location and explicitly described story outcomes. The timeline still controls shot count, order, and timing; it must not silently erase a story beat. The model is instructed to fit remaining beats into existing shots where feasible, without inventing events or adding shots.
+
 ## Exports
 
 After shot approval, the app provides:
@@ -361,3 +366,11 @@ Earlier releases and detailed feature notes (v2.5 through v1.0) are preserved in
 - [`docs/WORKFLOW_COMPLIANCE_AUDIT.md`](docs/WORKFLOW_COMPLIANCE_AUDIT.md) — source-code audit of the current gates and their limitations.
 - [`docs/WORKFLOW_TEST_REPORT.md`](docs/WORKFLOW_TEST_REPORT.md) — automated test results and checks that still require a Windows/browser run.
 - [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md) — historical README content supplied for this upgrade.
+
+### v2.9.5 — AI prompt continuity correction
+
+- Prompt generation now receives the authored scene list and a deterministic continuity brief derived from the scenario, scene locations, scene descriptions, and shot timeline.
+- Explicit scene locations outrank conflicting global spatial-map defaults. For example, a scene located in a bedroom cannot inherit an unrelated reception-hall aisle/dais layout from stale project defaults.
+- Authored scene descriptions remain mandatory story source material. The timeline controls shot count/order/timing but must not silently omit an explicitly described outcome; where feasible, the outcome is incorporated into an existing shot without inventing events or adding shots.
+- Generated prompts receive a final mandatory environment/story continuity-lock section.
+- Adds regression tests for location conflicts and preservation of authored scene actions.

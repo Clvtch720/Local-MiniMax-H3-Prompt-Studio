@@ -1,3 +1,4 @@
+import { buildPromptContinuityContext } from "../src/prompt-continuity.js";
 import express from "express";
 
 const app = express();
@@ -453,7 +454,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
-    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], spatialMap = {}, qualityReport = [], referenceConflicts = [], promptSections = {}, storyBible = {}
+    visionModel, timeline = [], scenes = [], activeSceneId = "", prompt_continuity_context = null, summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], spatialMap = {}, qualityReport = [], referenceConflicts = [], promptSections = {}, storyBible = {}
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -468,6 +469,10 @@ app.post("/api/generate", async (req, res) => {
   }
 
   try {
+    const continuityContext = prompt_continuity_context || buildPromptContinuityContext({ scenario, scenes, timeline, spatialMap, activeSceneId, summaryText, styleOpening });
+    const effectiveSpatialMap = continuityContext.global_spatial_map_conflicts_with_scene_location && continuityContext.canonical_environment
+      ? { orientation: `Follow the authored location for scene ${continuityContext.canonical_environment.scene_title || continuityContext.canonical_environment.location}.`, anchor: continuityContext.canonical_environment.fixed_spatial_anchors, preserveBackground: false }
+      : spatialMap;
     // Analyze each image separately and sequentially. keep_alive: 0 asks Ollama to
     // release the vision model after each request, helping 8 GB GPUs share memory.
     const imageDescriptions = [];
@@ -510,7 +515,8 @@ Rules:
 - When character/wardrobe locking is enabled, preserve each referenced character's face, age appearance, hairstyle, clothing layers, accessories, and silhouette across every shot. Do not merge identities or transfer clothing between characters.
 - Follow the structured character relationship map. Each named character must match its assigned image token, story role, and continuity requirements; never merge identities or transfer appearance between characters.
 - Follow the structured prop ownership map. Each named prop must match its assigned reference and owner/handler; preserve its handling rules and physical possession across shots. Never duplicate, swap, teleport, or silently transfer a prop.
-- Treat the scene geography map as the fixed coordinate system for the location. Preserve the stated room/camera orientation, entrance, central aisle, dais/platform, doors, pillars, furniture, and named anchors. Character default zones and facing directions establish their baseline blocking. A per-shot zone override takes precedence for that shot only.
+- The prompt_continuity_context object is a mandatory deterministic continuity brief. Follow its source_of_truth_order exactly. Treat authored_scene_locations and canonical_environment as hard constraints.
+- Treat the authored scene location and scene description as the authority for what physical environment exists. A global geography map is subordinate and must be ignored where it contradicts an explicitly authored scene location. Never import architecture, furniture, guests, or spatial anchors from another location. Use only the effective scene geography map supplied in the user data. Character default zones and facing directions establish their baseline blocking. A per-shot zone override takes precedence for that shot only.
 - When preserve_background_positions is enabled, background guests retain their assigned seating and positions across camera angle changes; a new camera view must not rearrange the room or move extras. Camera reframing changes what is visible, not the underlying geography.
 - A character changing zones must follow a physically plausible, explicitly described path. Do not teleport characters between seats, aisle, platform, or room zones. Respect shot-by-shot zone overrides and report unexplained jumps rather than inventing choreography.
 - For start and final frames, preserve their distinct roles and describe a coherent transition between them without changing unrelated design details.
@@ -530,7 +536,7 @@ Rules:
 - Make transitions between shots coherent. Do not describe a cut and a continuous take for the same boundary.
 - Review the supplied reference conflict findings. If two images claim the same exclusive authority, explain the conflict and preserve the user-authored notes rather than guessing which image wins. Findings are advisory.
 - Review the supplied rule-based quality inspection findings. Do not silently change user-authored timing or story beats to hide a warning; preserve intent and add a concise clarification note in the prompt only when a conflict cannot be reconciled.
-- If timeline is enabled, use the user-authored shot timeline in its exact chronological order. Preserve its intended actions and time ranges; flag no new events. Ensure timing fits the requested duration.
+- If timeline is enabled, use the user-authored shot timeline in its exact chronological order and preserve its shot count and time ranges. The timeline is coverage structure, not permission to omit story beats: every explicit event in the scenario and authored scene descriptions must appear in the appropriate existing shot when feasible. In particular, complete an action through its stated outcome (for example, opening an envelope includes showing/reading the letter and its stated revelation when the source says so). Do not add a shot or invent an event. If a beat cannot fit, clearly identify it as not depicted rather than imply it happened off-screen.
 - Use the supplied scene summary and style opening as the prompt foundation, without contradicting the scenario.
 - Include the supplied audio mode, environmental sound effects, and music direction as separate audio guidance. Do not invent dialogue.
 - Include concise negative instructions only when enabled.
@@ -542,13 +548,16 @@ Rules:
       image_references: referenceList,
       locally_analyzed_images: imageDescriptions,
       project_story_bible: storyBible,
-      scene_summary: summaryText,
-      style_opening: styleOpening,
+      authored_scenes: scenes,
+      active_scene_id: activeSceneId,
+      prompt_continuity_context: continuityContext,
+      scene_geography_and_choreography_map: effectiveSpatialMap,
+      scene_summary: continuityContext.scene_summary_conflicts_with_scene_location ? (scenes.find(scene => String(scene.id) === String(activeSceneId))?.description || scenario) : summaryText,
+      style_opening: continuityContext.style_opening_conflicts_with_scene_location ? "Use the selected visual style without importing location-specific set dressing." : styleOpening,
       user_authored_shot_timeline: timeline,
       audio_direction: { mode: audioMode, environmental_sound_and_effects: soundscape, music_direction: music },
       consistency: { preserve_character_consistency: !!keepCharacters, preserve_environment_consistency: !!keepEnvironment, lock_environment_architecture_and_layout: !!lockEnvironment, lock_character_identity_and_wardrobe: !!lockWardrobe },
       character_relationship_map: characterMap,
-      scene_geography_and_choreography_map: spatialMap,
       prop_ownership_map: propMap,
       prop_ownership_and_continuity_rules: propContinuity,
       pre_generation_quality_inspection: qualityReport,
@@ -559,7 +568,7 @@ Rules:
       output_request: `Write one coherent MiniMax H3 video prompt. Include these requested sections only where relevant: ${Object.entries(promptSections).filter(([,v])=>v).map(([k])=>k).join(", ") || "core scene description only"}. Address any supplied quality-inspection warnings transparently without inventing new events or silently changing the user’s timing. Include detailed reference, character, environment, shot, camera, and audio guidance only when the corresponding requested section is enabled; preserve essential safety and continuity constraints from the supplied data. Use only supplied shot beats; do not fabricate events.`
     };
 
-    const prompt = await ollamaChat({
+    const modelPrompt = await ollamaChat({
       model: selectedModel,
       messages: [
         { role: "system", content: system },
@@ -569,6 +578,17 @@ Rules:
       keep_alive: "5m"
     });
 
+    const continuityLines = [];
+    for (const lock of continuityContext.scene_environment_locks || []) {
+      continuityLines.push(`Environment continuity lock for ${lock.scene_title || lock.location}: This scene takes place in ${lock.location}. Keep its camera and action within this location. Preserve these spatial anchors: ${lock.fixed_spatial_anchors}. Do not import a different venue or architecture.`);
+    }
+    for (const action of continuityContext.authored_scene_actions_that_must_not_be_lost || []) {
+      continuityLines.push(`Required authored scene action (preserve its complete outcome): ${action}`);
+    }
+    const continuityAppendix = continuityLines.length
+      ? `\n\n### Mandatory Story & Environment Continuity Locks\n${continuityLines.map(line => `- ${line}`).join("\n")}`
+      : "";
+    const prompt = `${modelPrompt.trim()}${continuityAppendix}`;
     res.json({ prompt, imageDescriptions, model: selectedModel, visionModel: selectedVisionModel, provider: "ollama" });
   } catch (error) {
     const message = error.message || "Local image analysis or prompt generation failed.";
