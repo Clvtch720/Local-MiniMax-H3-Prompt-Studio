@@ -1,6 +1,13 @@
-# MiniMax H3 Prompt Studio v1.6
+# MiniMax H3 Prompt Studio v1.7
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
+
+## What's new in v1.7
+
+- Export a self-contained, offline production dossier in HTML. It includes the production brief, technical settings, cast and character continuity table, prop ownership/handling sheet, chronological shot list with storyboard panels, embedded reference images and their authority/scope notes, plus the generated prompt when available.
+- Export a spreadsheet-friendly UTF-8 CSV shot list with timing, coverage, camera, axis, cast, focus, action, blocking, transitions, dialogue, linked reference tokens, and storyboard notes.
+- Keep the v1.6 storyboard-only HTML export for a lighter visual handoff.
+- All exports are generated locally in the browser; images are embedded in the dossier so it can be opened offline.
 
 ## What's new in v1.6
 
@@ -127,7 +134,13 @@ git commit -m "MiniMax H3 Prompt Studio v1.4"
 The zone diagram is a planning aid, not a measured floor plan or a guarantee that a video model will reproduce exact coordinates.
 
 
-### v1.6 — Director's Storyboard & Visual Shot Planner
+#### v1.7 — Production Export & Shot Package Manager
+- Adds a complete production dossier export as one self-contained HTML file, with embedded reference images, brief, settings, cast/prop continuity sheets, shot-by-shot storyboard, and generated prompt.
+- Adds a CSV shot-list export suitable for spreadsheet editing and production tracking.
+- Retains the standalone storyboard HTML export for quick visual review.
+- Exported documents are created locally and work offline; they do not upload project data.
+
+## v1.6 — Director's Storyboard & Visual Shot Planner
 - Adds a live schematic storyboard frame to every shot, based on framing, camera angle, visible characters, and the shot continuity ledger.
 - Adds editable storyboard notes and a per-shot link to an uploaded reference image token.
 - Adds a chronological storyboard sequence with shot timing, coverage role, and linked reference thumbnail.
