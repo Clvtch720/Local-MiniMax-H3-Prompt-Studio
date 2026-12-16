@@ -166,3 +166,13 @@ The zone diagram is a planning aid, not a measured floor plan or a guarantee tha
 - Use **Undo last revision** to restore the plan state from immediately before the most recently applied revision.
 - The revision endpoint is local (`POST /api/revise-plan`) and uses the selected Ollama text model. No cloud API is used.
 - Review every AI revision before generating the final prompt. Model suggestions can be incomplete or incorrect; the app limits updates to supported fields and existing entity IDs.
+
+
+## v2.0 — Production Consistency Review
+
+- Adds a local Ollama-powered full-plan consistency audit alongside the Iterative Director.
+- Checks the scenario against the shot list, timing, character/prop continuity, room geography, camera axis/screen direction, reference authority/scope, and audio direction.
+- Reports severity, category, affected shots/entities, explanation, and a suggested correction.
+- Review is read-only: it never silently changes the production plan. Apply any corrections yourself through the editor or Iterative Director.
+- Uses the configured local Ollama text model; no cloud API or per-review fee.
+- AI findings are advisory and must be checked against the actual scenario and reference images.

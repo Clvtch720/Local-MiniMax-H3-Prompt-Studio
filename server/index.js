@@ -146,6 +146,33 @@ Allowed updates keys: duration (number from 4,5,6,8,10,12,15), aspect (9:16,16:9
   }
 });
 
+app.post("/api/review-plan", async (req, res) => {
+  const { model, scenario, current } = req.body || {};
+  if (!current || !Array.isArray(current.timeline)) return res.status(400).json({ error: "The current production plan is missing." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const safePlan = {
+    scenario: String(scenario || "").slice(0, 6000),
+    settings: current.settings || {}, summaryText: current.summaryText || "", styleOpening: current.styleOpening || "",
+    continuity: current.continuity || {}, spatialMap: current.spatialMap || {},
+    characters: current.characterMap || [], props: current.propMap || [], timeline: current.timeline || [],
+    references: current.references || []
+  };
+  const system = `You are a meticulous film script supervisor and production continuity auditor. Review the supplied production plan for meaningful internal contradictions, continuity breaks, impossible timing, mismatched reference authority/scope, inconsistent character or prop states, screen-direction/180-degree-axis conflicts, and scenario-vs-shot-list mismatches. Do NOT rewrite or repair anything. Return ONLY valid JSON in this exact shape: {"overall":"Consistent"|"Review recommended"|"Conflicts found","summary":"short assessment","issues":[{"severity":"high"|"medium"|"low","category":"Timing"|"Character continuity"|"Prop continuity"|"Spatial continuity"|"Camera continuity"|"Reference conflict"|"Scenario mismatch"|"Audio"|"Other","title":"short title","detail":"specific explanation grounded in supplied fields","affected":"shot/character/prop identifiers or section","suggestion":"a concrete optional fix"}]}. Only report actionable issues supported by the data. Do not invent facts. Distinguish a definite contradiction from a possible ambiguity. If there are no issues, return an empty issues array and say so. Maximum 12 issues. This is advisory analysis, not a guarantee of renderer behavior.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(safePlan, null, 2) }], options: { temperature: 0.1 }, keep_alive: "5m", format: "json" });
+    let review;
+    try { review = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model did not return a valid consistency report. Try again."); }
+    const allowedSeverity = new Set(["high", "medium", "low"]);
+    const issues = Array.isArray(review.issues) ? review.issues.slice(0, 12).filter(x => x && allowedSeverity.has(x.severity)).map(x => ({ severity: x.severity, category: String(x.category || "Other").slice(0, 60), title: String(x.title || "Potential conflict").slice(0, 160), detail: String(x.detail || "").slice(0, 600), affected: String(x.affected || "").slice(0, 160), suggestion: String(x.suggestion || "").slice(0, 400) })) : [];
+    const overall = ["Consistent", "Review recommended", "Conflicts found"].includes(review.overall) ? review.overall : (issues.some(x => x.severity === "high") ? "Conflicts found" : issues.length ? "Review recommended" : "Consistent");
+    res.json({ review: { overall, summary: String(review.summary || "Review complete.").slice(0, 600), issues }, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Local consistency review failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/generate", async (req, res) => {
   const {
     scenario, duration, aspect, resolution, style, camera, motion,

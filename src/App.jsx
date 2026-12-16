@@ -210,6 +210,8 @@ export default function App() {
   const [revising, setRevising] = useState(false);
   const [revisionStatus, setRevisionStatus] = useState("");
   const [revisionUndo, setRevisionUndo] = useState(null);
+  const [reviewingPlan, setReviewingPlan] = useState(false);
+  const [consistencyReview, setConsistencyReview] = useState(null);
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -546,6 +548,20 @@ export default function App() {
     finally { setRevising(false); }
   }
 
+  async function reviewProductionPlan() {
+    if (!localStatus.ok) { setRevisionStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    setReviewingPlan(true); setConsistencyReview(null); setRevisionStatus("Checking the full production plan for contradictions…");
+    try {
+      const current = captureRevisionState();
+      const response = await fetch("/api/review-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, scenario, current: { settings: { duration, aspect, resolution, style, camera, motion }, summaryText, styleOpening, continuity: { keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity }, spatialMap, characterMap, propMap, timeline, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })) } }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Consistency review failed.");
+      setConsistencyReview(data.review || null);
+      setRevisionStatus(data.review?.summary || "Consistency review complete.");
+    } catch (error) { setRevisionStatus(error.message || "Could not review the production plan locally."); }
+    finally { setReviewingPlan(false); }
+  }
+
   async function buildPrompt() {
     if (!scenario.trim()) {
       setGenerationError("Please enter a scenario first.");
@@ -628,7 +644,7 @@ export default function App() {
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v1.9</div>
+        <div className="sidebar-bottom">Production Studio · v2.0</div>
       </aside>
 
       <main className="main">
@@ -647,8 +663,9 @@ export default function App() {
             <div className="section-card revision-card">
               <div className="section-title"><span className="step">AI</span><div><h2>Iterative Director</h2><p>Change one part of your production plan using plain language. Unmentioned fields stay untouched.</p></div></div>
               <textarea className="revision-input" value={revisionInstruction} onChange={e => setRevisionInstruction(e.target.value)} placeholder={'Examples: “Make shot 3 a close-up.” “Keep the attendant two steps behind the main character in every shot.” “Slow down the opening and give the establishing shot more time.”'} />
-              <div className="revision-actions"><button className="director-button" onClick={applyDirectorRevision} disabled={revising || directing || generating || !localStatus.ok || !revisionInstruction.trim()}><WandSparkles size={16}/>{revising ? "Revising locally…" : "Apply director revision"}</button>{revisionUndo && <button className="toolbar-btn" onClick={() => { restoreRevisionState(revisionUndo); setRevisionUndo(null); setRevisionStatus("Previous production plan restored."); setGenerated(""); }}>Undo last revision</button>}</div>
+              <div className="revision-actions"><button className="director-button" onClick={applyDirectorRevision} disabled={revising || reviewingPlan || directing || generating || !localStatus.ok || !revisionInstruction.trim()}><WandSparkles size={16}/>{revising ? "Revising locally…" : "Apply director revision"}</button><button className="toolbar-btn" onClick={reviewProductionPlan} disabled={reviewingPlan || revising || directing || generating || !localStatus.ok}><Check size={14}/>{reviewingPlan ? "Checking consistency…" : "Check full-plan consistency"}</button>{revisionUndo && <button className="toolbar-btn" onClick={() => { restoreRevisionState(revisionUndo); setRevisionUndo(null); setRevisionStatus("Previous production plan restored."); setGenerated(""); setConsistencyReview(null); }}>Undo last revision</button>}</div>
               {revisionStatus && <p className="director-status">{revisionStatus}</p>}
+              {consistencyReview && <div className="consistency-report"><div className="consistency-report-head"><b>Production consistency report</b><span className={`consistency-status ${consistencyReview.overall === "Consistent" ? "good" : consistencyReview.overall === "Conflicts found" ? "bad" : "caution"}`}>{consistencyReview.overall}</span></div>{consistencyReview.issues?.length ? consistencyReview.issues.map((issue,index)=><div className={`consistency-issue ${issue.severity}`} key={`${issue.title}-${index}`}><div><b>{issue.title}</b><small>{issue.category} · {issue.affected || "Plan-wide"}</small></div><p>{issue.detail}</p>{issue.suggestion && <p className="consistency-suggestion"><strong>Suggested fix:</strong> {issue.suggestion}</p>}</div>) : <p className="consistency-clear">No actionable contradictions were detected in the supplied plan.</p>}<p className="consistency-footnote">AI review is advisory. Verify important details against your scenario and reference images before generating.</p></div>}
             </div>
 
             <div className="section-card">
