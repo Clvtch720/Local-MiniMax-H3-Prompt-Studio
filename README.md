@@ -156,3 +156,13 @@ The zone diagram is a planning aid, not a measured floor plan or a guarantee tha
 - Adds a chronological storyboard sequence with shot timing, coverage role, and linked reference thumbnail.
 - Exports a self-contained, print-friendly HTML storyboard document that can be opened offline and printed or saved as PDF.
 - Storyboard guidance is included in the local generation request; sketches are planning aids, not rendered reference images.
+
+
+## v1.9 — Iterative Director
+
+- Add a natural-language instruction in the Iterative Director panel to revise an existing production plan without rebuilding it.
+- The local Ollama model returns a minimal JSON patch; the app merges changes by existing shot, character, and prop IDs.
+- Unmentioned settings, scenario text, reference image tokens, and shot ordering are preserved. Shot timing is left alone unless the instruction explicitly asks to change it.
+- Use **Undo last revision** to restore the plan state from immediately before the most recently applied revision.
+- The revision endpoint is local (`POST /api/revise-plan`) and uses the selected Ollama text model. No cloud API is used.
+- Review every AI revision before generating the final prompt. Model suggestions can be incomplete or incorrect; the app limits updates to supported fields and existing entity IDs.

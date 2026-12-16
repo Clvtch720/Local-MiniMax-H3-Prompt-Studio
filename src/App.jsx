@@ -206,6 +206,10 @@ export default function App() {
   const [generating, setGenerating] = useState(false);
   const [directing, setDirecting] = useState(false);
   const [directorStatus, setDirectorStatus] = useState("");
+  const [revisionInstruction, setRevisionInstruction] = useState("");
+  const [revising, setRevising] = useState(false);
+  const [revisionStatus, setRevisionStatus] = useState("");
+  const [revisionUndo, setRevisionUndo] = useState(null);
   const [generationError, setGenerationError] = useState("");
   const [projectName, setProjectName] = useState("Untitled video prompt");
   const [savedProjects, setSavedProjects] = useState(() => { try { return JSON.parse(localStorage.getItem("mh3-saved-projects") || "[]"); } catch { return []; } });
@@ -494,6 +498,54 @@ export default function App() {
     finally { setDirecting(false); }
   }
 
+  function captureRevisionState() {
+    return { duration, aspect, resolution, style, camera, motion, summaryText, styleOpening, audioMode, soundscape, music, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap: structuredClone(characterMap), propMap: structuredClone(propMap), spatialMap: structuredClone(spatialMap), timeline: structuredClone(timeline) };
+  }
+
+  function restoreRevisionState(snapshot) {
+    if (!snapshot) return;
+    setDuration(snapshot.duration); setAspect(snapshot.aspect); setResolution(snapshot.resolution);
+    setStyle(snapshot.style); setCamera(snapshot.camera); setMotion(snapshot.motion);
+    setSummaryText(snapshot.summaryText); setStyleOpening(snapshot.styleOpening);
+    setAudioMode(snapshot.audioMode); setSoundscape(snapshot.soundscape); setMusic(snapshot.music);
+    setKeepCharacters(snapshot.keepCharacters); setKeepEnvironment(snapshot.keepEnvironment);
+    setLockEnvironment(snapshot.lockEnvironment); setLockWardrobe(snapshot.lockWardrobe);
+    setPropContinuity(snapshot.propContinuity); setCharacterMap(snapshot.characterMap);
+    setPropMap(snapshot.propMap); setSpatialMap(snapshot.spatialMap); setTimeline(snapshot.timeline);
+  }
+
+  async function applyDirectorRevision() {
+    if (!revisionInstruction.trim()) { setRevisionStatus("Enter a revision instruction first."); return; }
+    if (!localStatus.ok) { setRevisionStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    setRevising(true); setRevisionStatus("Asking the local director for a focused revision…"); setGenerationError("");
+    try {
+      const current = captureRevisionState();
+      const response = await fetch("/api/revise-plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instruction: revisionInstruction, model, scenario, current: { ...current, projectName, timeline, characterMap, propMap, spatialMap, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })) } }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Revision failed.");
+      const patch = data.patch || {};
+      const updates = patch.updates || {};
+      const hasChanges = Object.keys(updates).length > 0;
+      if (!hasChanges) { setRevisionStatus(data.explanation || "The director found no safe changes to apply. Try a more specific instruction."); return; }
+      setRevisionUndo(current);
+      const allowedDurations = [4,5,6,8,10,12,15];
+      if (allowedDurations.includes(Number(updates.duration))) setDuration(Number(updates.duration));
+      if (["9:16","16:9","1:1","4:3","3:4"].includes(updates.aspect)) setAspect(updates.aspect);
+      if (["720p","1080p","4K (prompt target)"].includes(updates.resolution)) setResolution(updates.resolution);
+      for (const [key, setter] of Object.entries({ style:setStyle, camera:setCamera, motion:setMotion, summaryText:setSummaryText, styleOpening:setStyleOpening, audioMode:setAudioMode, soundscape:setSoundscape, music:setMusic, propContinuity:setPropContinuity })) if (typeof updates[key] === "string") setter(updates[key]);
+      for (const [key, setter] of Object.entries({ keepCharacters:setKeepCharacters, keepEnvironment:setKeepEnvironment, lockEnvironment:setLockEnvironment, lockWardrobe:setLockWardrobe })) if (typeof updates[key] === "boolean") setter(updates[key]);
+      if (updates.spatialMap && typeof updates.spatialMap === "object") setSpatialMap(old => ({ ...old, ...updates.spatialMap }));
+      if (Array.isArray(updates.timeline)) setTimeline(old => old.map(shot => { const change = updates.timeline.find(item => String(item.id) === String(shot.id)); return change ? { ...shot, ...(change.changes || {}) } : shot; }));
+      if (Array.isArray(updates.characterMap)) setCharacterMap(old => old.map(item => { const change = updates.characterMap.find(x => String(x.id) === String(item.id)); return change ? { ...item, ...(change.changes || {}) } : item; }));
+      if (Array.isArray(updates.propMap)) setPropMap(old => old.map(item => { const change = updates.propMap.find(x => String(x.id) === String(item.id)); return change ? { ...item, ...(change.changes || {}) } : item; }));
+      setGenerated("");
+      const changed = ["timeline","characterMap","propMap","spatialMap"].filter(k => Array.isArray(updates[k]) ? updates[k].length : !!updates[k]);
+      setRevisionStatus(`${data.explanation || "Revision applied."}${changed.length ? ` Updated: ${changed.join(", ")}.` : ""}${Array.isArray(patch.warnings) && patch.warnings.length ? ` Notes: ${patch.warnings.join("; ")}` : ""} Review the changes, then regenerate your prompt.`);
+      setRevisionInstruction("");
+    } catch (error) { setRevisionStatus(error.message || "Could not revise the plan locally."); }
+    finally { setRevising(false); }
+  }
+
   async function buildPrompt() {
     if (!scenario.trim()) {
       setGenerationError("Please enter a scenario first.");
@@ -571,12 +623,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v1.8</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v1.9</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v1.8</div>
+        <div className="sidebar-bottom">Production Studio · v1.9</div>
       </aside>
 
       <main className="main">
@@ -590,6 +642,13 @@ export default function App() {
               <textarea className="scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="Describe the scene, characters, actions, and what should happen..."/>
               <div className="field-foot"><span>Be specific about who does what, where, and in what order.</span><span>{scenario.length} characters</span></div>
               <div className="ai-director-box"><div><b><Sparkles size={15}/> One-Click AI Director</b><p>Analyze your scenario and uploaded images, then automatically fill the production settings, cast, props, geography, shot timeline, camera coverage, continuity and audio.</p></div><button className="director-button" onClick={runAIDirector} disabled={directing || generating || !localStatus.ok}><WandSparkles size={16}/>{directing ? "Building project locally…" : "Auto-build entire project"}</button>{directorStatus && <p className="director-status">{directorStatus}</p>}</div>
+            </div>
+
+            <div className="section-card revision-card">
+              <div className="section-title"><span className="step">AI</span><div><h2>Iterative Director</h2><p>Change one part of your production plan using plain language. Unmentioned fields stay untouched.</p></div></div>
+              <textarea className="revision-input" value={revisionInstruction} onChange={e => setRevisionInstruction(e.target.value)} placeholder={'Examples: “Make shot 3 a close-up.” “Keep the attendant two steps behind the main character in every shot.” “Slow down the opening and give the establishing shot more time.”'} />
+              <div className="revision-actions"><button className="director-button" onClick={applyDirectorRevision} disabled={revising || directing || generating || !localStatus.ok || !revisionInstruction.trim()}><WandSparkles size={16}/>{revising ? "Revising locally…" : "Apply director revision"}</button>{revisionUndo && <button className="toolbar-btn" onClick={() => { restoreRevisionState(revisionUndo); setRevisionUndo(null); setRevisionStatus("Previous production plan restored."); setGenerated(""); }}>Undo last revision</button>}</div>
+              {revisionStatus && <p className="director-status">{revisionStatus}</p>}
             </div>
 
             <div className="section-card">
