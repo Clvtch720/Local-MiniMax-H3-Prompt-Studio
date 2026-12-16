@@ -12,9 +12,11 @@ test('autonomous optimizer runs a bounded analyze-repair loop with eight repair 
 });
 
 test('optimizer stops on target score, no safe repairs, repeated result, or cycle limit', () => {
-  assert.match(app, /Number\(report\.overallScore\) > 95 && report\.approvalEligible === true/);
+  assert.match(app, /bestScore > 95 && bestReport\?\.approvalEligible === true/);
   assert.match(app, /if \(!repairs\.length\)/);
   assert.match(app, /seen\.has\(signature\)/);
+  assert.match(app, /score < bestScore/);
+  assert.match(app, /best validated draft was restored/);
   assert.match(app, /cycle === maxCycles/);
 });
 

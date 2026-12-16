@@ -13,16 +13,12 @@ test('complete sequence with no findings reaches 100 and qualifies', () => {
   assert.equal(result.eligible, true);
 });
 
-test('one low-severity finding prevents crossing the strict above-95 threshold', () => {
-  const result = calculateReadinessScore({ shots: completeShots, duration: 4, findings: [{ severity: 'low', title: 'Minor pacing overlap' }] });
-  assert.equal(result.score, 95);
-  assert.equal(result.eligible, false);
-});
-
-test('medium and high findings receive stronger deductions and block approval', () => {
-  const result = calculateReadinessScore({ shots: completeShots, duration: 4, findings: [{ severity: 'medium', title: 'Missing coverage' }, { severity: 'high', title: 'Continuity contradiction' }] });
-  assert.equal(result.score, 70);
-  assert.equal(result.eligible, false);
+test('AI findings remain advisory and do not change the deterministic structural score', () => {
+  const clean = calculateReadinessScore({ shots: completeShots, duration: 4, findings: [] });
+  const reviewed = calculateReadinessScore({ shots: completeShots, duration: 4, findings: [{ severity: 'low', title: 'Pacing preference' }, { severity: 'high', title: 'Review continuity' }] });
+  assert.equal(reviewed.score, clean.score);
+  assert.equal(reviewed.eligible, clean.eligible);
+  assert.equal(reviewed.advisoryFindings, 2);
 });
 
 test('structural timing gaps and missing camera fields are visible and deducted', () => {

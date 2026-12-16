@@ -1,5 +1,12 @@
 # MiniMax H3 Prompt Studio — v2.9.5
 
+
+## v2.9.9 scoring and repair behavior
+
+The production-readiness number is now deterministic and based only on objective shot-sequence checks (timing, target-duration coverage, gaps/overlaps, and required shot fields). Ollama's creative/continuity findings and opinion remain visible as advisory review information and do not change the numeric score.
+
+Automatic Analyze & Repair keeps the best analyzed shot draft. A candidate that scores lower or fails to improve the objective score is rolled back; repeated candidates and the eight-cycle limit also stop the loop. Approval still requires a score strictly above 95, no structural checks, and a matching fingerprint for the exact current project data. Human approval is still required.
+
 ## v2.9.3 — Workflow validation and gate hardening
 
 - Extracts scene confirmation, shot fingerprinting, shot validation, lock evaluation, and handoff eligibility into a pure workflow-rules module shared by the application and automated tests.
