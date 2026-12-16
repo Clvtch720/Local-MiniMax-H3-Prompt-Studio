@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.3 — Workflow validation and gate hardening
+
+- Extracted shared workflow rules into `src/workflow-gates.js` and integrated them into the React application.
+- Added automated Node tests for scene confirmation, fingerprint invalidation, shot validation, shot lock state, and handoff eligibility.
+- Prevented approval from becoming active while the project image bundle is still hydrating.
+- Expanded shot approval fingerprints to include stable reference upload identity and file metadata.
+- Added explicit prompt provenance: non-timeline prompts are labeled as drafts; timeline output is marked stale if the approval no longer matches current project data.
+- Added `npm test`, user-edited prompt provenance labeling, and updated the complete README and compliance audit.
+
 ## 2.9.2 — Workflow enforcement correction and documentation consolidation
 
 - Corrected the scene-review reopening transition so it clears shot approval.

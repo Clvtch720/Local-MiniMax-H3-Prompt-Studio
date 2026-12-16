@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { createSceneFingerprint, isSceneBreakdownConfirmed, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
   ChevronDown, Clapperboard, Users, Building2, Package, Camera,
@@ -196,6 +197,9 @@ export default function App() {
   const [spatialMap, setSpatialMap] = useState({ orientation: "Camera faces the dais; entrance is behind camera", anchor: "Central aisle runs from entrance toward the raised dais", preserveBackground: true });
   const [negative, setNegative] = useState(true);
   const [generated, setGenerated] = useState("");
+  const [generatedPromptMode, setGeneratedPromptMode] = useState("draft");
+  const [generatedPromptFingerprint, setGeneratedPromptFingerprint] = useState("");
+  const [imageBundleReady, setImageBundleReady] = useState(false);
   const [compareHistoryId, setCompareHistoryId] = useState("");
   const [promptSections, setPromptSections] = useState({ references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true });
   const [copied, setCopied] = useState(false);
@@ -273,9 +277,9 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, sceneApprovalFingerprint };
+    const draft = { projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint };
     try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); } catch { setAutoSaved(false); }
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
 
   React.useEffect(() => {
     try {
@@ -286,21 +290,22 @@ export default function App() {
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
         setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots."); if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); if (d.spatialMap) setSpatialMap(d.spatialMap); setNegative(d.negative ?? true);
         if (Array.isArray(d.timeline)) { setTimeline(d.timeline); setApprovedShotFingerprint(d.approvedShotFingerprint || ""); } setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || "");
-        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || ""); if (d.promptSections) setPromptSections(d.promptSections); if (d.storyBible) setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...d.storyBible });
+        setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || ""); setGenerated(d.generated || ""); setGeneratedPromptMode(d.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(d.generatedPromptFingerprint || ""); if (d.promptSections) setPromptSections(d.promptSections); if (d.storyBible) setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...d.storyBible });
       }
     } catch { /* ignore an invalid local draft */ }
     readImageBundle("current").then((assets) => {
-      if (!assets.length) return;
-      const start = assets.find(a => a.role === "start") || null;
-      const final = assets.find(a => a.role === "final") || null;
-      setStartImage(start); setFinalImage(final); setReferences(assets.filter(a => a.role === "reference"));
-      uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1));
-    }).catch(() => {});
+      if (assets.length) {
+        const start = assets.find(a => a.role === "start") || null;
+        const final = assets.find(a => a.role === "final") || null;
+        setStartImage(start); setFinalImage(final); setReferences(assets.filter(a => a.role === "reference"));
+        uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1));
+      }
+    }).catch(() => {}).finally(() => setImageBundleReady(true));
     hydrated.current = true;
   }, []);
 
   function projectSnapshot() {
-    return { version: 2.6, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, promptSections, storyBible, updatedAt: new Date().toISOString() };
+    return { version: 2.6, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -314,10 +319,11 @@ export default function App() {
     saveImageBundle(`project:${item.id}`, allImages).catch(() => setGenerationError("Project duplicated, but its image bundle could not be copied."));
   }
   async function loadProject(item) {
+    setImageBundleReady(false);
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setScriptDraft(item.scriptDraft || ""); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setSceneApprovalFingerprint(item.sceneApprovalFingerprint || ""); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
-    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setApprovedShotFingerprint(item.approvedShotFingerprint || ""); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setApprovedShotFingerprint(item.approvedShotFingerprint || ""); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setGeneratedPromptMode(item.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(item.generatedPromptFingerprint || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
     setImageAnalysis([]);
-    try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); }
+    try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); } finally { setImageBundleReady(true); }
   }
   async function exportProject() {
     const imageRecords = await Promise.all(allImages.map(async (a) => ({ name: a.name, sequence: a.sequence, id: a.id, category: a.category, role: a.role, referenceRole: a.referenceRole, usageNotes: a.usageNotes, authority: a.authority, appliesTo: a.appliesTo, dataUrl: await assetToDataUrl(a.file) })));
@@ -325,14 +331,13 @@ export default function App() {
     const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${(projectName || "minimax-prompt").replace(/[^a-z0-9-_]+/gi, "-")}.json`; a.click(); URL.revokeObjectURL(url);
   }
   function importProject(file) {
-    if (!file) return; const reader = new FileReader(); reader.onload = async () => { try { const item = JSON.parse(String(reader.result)); await loadProject(item); if (Array.isArray(item.images)) { const records = item.images.map(a => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0)); const f = new File([bytes], a.name, { type: mime }); return { ...a, file: f }; }); await saveImageBundle("current", records); const assets = await readImageBundle("current"); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); } } catch { setGenerationError("That project file is invalid or its images could not be restored."); } }; reader.readAsText(file);
+    if (!file) return; setImageBundleReady(false); const reader = new FileReader(); reader.onload = async () => { try { const item = JSON.parse(String(reader.result)); await loadProject(item); setImageBundleReady(false); if (Array.isArray(item.images)) { const records = item.images.map(a => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0)); const f = new File([bytes], a.name, { type: mime }); return { ...a, file: f }; }); await saveImageBundle("current", records); const assets = await readImageBundle("current"); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); } setImageBundleReady(true); } catch { setImageBundleReady(true); setGenerationError("That project file is invalid or its images could not be restored."); } }; reader.readAsText(file);
   }
   const activeScene = scenes.find(scene => scene.id === activeSceneId) || scenes[0];
-  const currentSceneFingerprint = JSON.stringify({ scenario, scriptDraft, scenes });
-  const sceneBreakdownConfirmed = !!scenes.length && sceneApprovalFingerprint === currentSceneFingerprint;
+  const sceneBreakdownConfirmed = isSceneBreakdownConfirmed({ scenario, scriptDraft, scenes, approvedFingerprint: sceneApprovalFingerprint });
   function confirmSceneBreakdown() {
     if (!scenario.trim() || !scenes.length || scenes.some(scene => !String(scene.title || "").trim() || !String(scene.description || "").trim())) { setScriptBreakdownStatus("Scene confirmation blocked: add a project source, a scene title, and a scene description for every scene."); return; }
-    setSceneApprovalFingerprint(JSON.stringify({ scenario, scriptDraft, scenes }));
+    setSceneApprovalFingerprint(createSceneFingerprint({ scenario, scriptDraft, scenes }));
     setScriptBreakdownStatus(`Confirmed ${scenes.length} scene${scenes.length === 1 ? "" : "s"}. AI shot planning can now use this reviewed scene order.`);
   }
   async function breakScriptIntoScenes() {
@@ -544,7 +549,8 @@ export default function App() {
     const castRows = characterMap.map(c => `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.role)}</td><td>${escapeHtml(c.homeZone)}</td><td>${escapeHtml(c.facing)}</td><td>${escapeHtml(c.continuity)}</td></tr>`).join('');
     const propRows = propMap.map(x => `<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.owner)}</td><td>${escapeHtml(x.handling)}</td></tr>`).join('');
     const refCards = embeddedImages.map(im => `<article class="ref"><img src="${im.dataUrl}" alt="${escapeHtml(im.name)}"><div><b>${escapeHtml(im.id)} · ${escapeHtml(im.name)}</b><p>${escapeHtml(im.category || im.role || 'Reference')} · ${escapeHtml(im.authority || 'Authority not set')}</p><p><b>Scope:</b> ${escapeHtml(im.appliesTo || 'Not specified')}</p><p>${escapeHtml(im.usageNotes || '')}</p></div></article>`).join('');
-    const promptSection = generated ? `<section><h2>Generated prompt</h2><pre>${escapeHtml(generated)}</pre></section>` : '';
+    const promptStatus = generatedPromptMode === "draft" ? "DRAFT · NON-TIMELINE PROMPT — NOT AN APPROVED PRODUCTION HANDOFF" : generatedPromptMode === "edited" ? "USER-EDITED PROMPT — REVIEW BEFORE HANDOFF" : (generatedPromptFingerprint && generatedPromptFingerprint === currentShotFingerprint && shotSequenceLocked ? "APPROVED TIMELINE OUTPUT · CURRENT SHOT LOCK VALID" : "TIMELINE OUTPUT · APPROVAL STALE — REGENERATE BEFORE HANDOFF");
+    const promptSection = generated ? `<section><h2>Generated prompt</h2><p><b>Status:</b> ${escapeHtml(promptStatus)}</p><pre>${escapeHtml(generated)}</pre></section>` : '';
     const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(projectName)} — Production dossier</title><style>
       *{box-sizing:border-box}body{font:14px/1.5 Arial,sans-serif;color:#252433;background:#f3f2f7;margin:0;padding:30px}main{max-width:1200px;margin:auto}h1{font-size:30px;margin:0}h2{font-size:20px;margin:30px 0 12px;border-bottom:2px solid #d8d3e9;padding-bottom:6px}h3{font-size:15px}.sub{color:#666;margin:5px 0 22px}.meta,.panel,.shot,.ref{background:#fff;border:1px solid #dedce6;border-radius:10px;padding:16px;margin-bottom:14px}.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.meta b{display:block;color:#665b93;font-size:11px;text-transform:uppercase}.meta span{font-weight:600}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}.shot{break-inside:avoid}.shothead{display:flex;justify-content:space-between;gap:10px;color:#55477f}.shot svg{width:100%;background:#171923;border-radius:8px;margin-top:12px}.action{font-weight:600}.shot dl{display:grid;grid-template-columns:120px 1fr;gap:4px 10px}.shot dt{font-weight:bold;color:#655b91}.shot dd{margin:0}.linked{display:flex;align-items:center;gap:10px;border-top:1px solid #ddd;padding-top:9px}.linked img{width:70px;height:55px;object-fit:cover;border-radius:5px}.refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.ref{display:flex;gap:12px;align-items:flex-start;break-inside:avoid}.ref img{width:110px;height:90px;object-fit:contain;background:#eee;border-radius:6px}.ref p{margin:4px 0;font-size:12px}table{border-collapse:collapse;width:100%;background:#fff}td,th{border:1px solid #ddd;padding:8px;text-align:left;vertical-align:top}th{background:#eeeaf7}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:15px;border:1px solid #ddd;border-radius:8px}@media print{body{padding:0;background:white}.grid{grid-template-columns:repeat(2,1fr)}.shot,.panel,.ref{break-inside:avoid}h2{break-after:avoid}}
       </style></head><body><main><h1>${escapeHtml(projectName)} — Production dossier</h1><p class="sub">Prepared locally by MiniMax H3 Prompt Studio · ${new Date().toLocaleString()}</p><div class="meta"><div><b>Duration</b><span>${escapeHtml(duration)} seconds</span></div><div><b>Aspect ratio</b><span>${escapeHtml(aspect)}</span></div><div><b>Resolution target</b><span>${escapeHtml(resolution)}</span></div><div><b>Visual style</b><span>${escapeHtml(style)}</span></div><div><b>Camera direction</b><span>${escapeHtml(camera)}</span></div><div><b>Shots / references</b><span>${ordered.length} / ${embeddedImages.length}</span></div></div>
@@ -580,22 +586,13 @@ export default function App() {
 
   const findId = (asset) => allImages.find((item) => item.uid === asset?.uid)?.id;
   const qualityReport = useMemo(() => inspectPromptQuality({ timeline, duration, images: allImages, characterMap, propMap }), [timeline, duration, allImages, characterMap, propMap]);
-  const currentShotFingerprint = JSON.stringify({ scenario, scriptDraft, duration, timeline, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })) });
-  const shotSequenceLocked = !!timeline.length && sceneBreakdownConfirmed && approvedShotFingerprint === currentShotFingerprint;
+  const currentShotFingerprint = createShotFingerprint({ scenario, scriptDraft, duration, timeline, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages });
+  const shotSequenceLocked = isShotSequenceLocked({ timeline, sceneConfirmed: sceneBreakdownConfirmed && imageBundleReady, approvedFingerprint: approvedShotFingerprint, currentFingerprint: currentShotFingerprint });
   function approveShotSequence() {
     if (!sceneBreakdownConfirmed) { setWorkflowStatus("Approval blocked: confirm the scene breakdown first. Review the scene list and select Confirm scene breakdown."); return; }
-    if (!timeline.length) { setWorkflowStatus("Approval blocked: add at least one shot first."); return; }
-    const ordered = [...timeline].sort((a, b) => Number(a.start) - Number(b.start));
-    const blockingIssues = [];
-    ordered.forEach((shot, index) => {
-      const start = Number(shot.start), end = Number(shot.end);
-      if (!String(shot.action || "").trim()) blockingIssues.push(`Shot ${index + 1} needs an action description.`);
-      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) blockingIssues.push(`Shot ${index + 1} has invalid start/end timing.`);
-      if (end > Number(duration)) blockingIssues.push(`Shot ${index + 1} ends beyond the ${duration}s project duration.`);
-    });
-    if (timeline.some((shot, index) => index > 0 && Number(shot.start) < Number(timeline[index - 1].start))) blockingIssues.push("The shot list order is not chronological. Reorder the shots before approval.");
+    const blockingIssues = validateShotSequence({ timeline, duration });
     if (blockingIssues.length) { setWorkflowStatus(`Approval blocked: ${blockingIssues.join(" ")}`); return; }
-    setApprovedShotFingerprint(JSON.stringify({ scenario, scriptDraft, duration, timeline, scenes, characterMap, propMap, spatialMap, storyBible, references: allImages.map(({ id, name, category, referenceRole, authority, appliesTo, usageNotes }) => ({ id, name, category, referenceRole, authority, appliesTo, usageNotes })) }));
+    setApprovedShotFingerprint(currentShotFingerprint);
     setWorkflowStatus(`Approved and locked ${timeline.length} shots. Any subsequent shot edit automatically invalidates this approval.`);
   }
   function unlockShotSequence() { setApprovedShotFingerprint(""); setWorkflowStatus("Shot sequence unlocked for editing. Re-approve it before production exports or timeline-based prompt generation."); }
@@ -806,7 +803,7 @@ export default function App() {
   }
 
   async function buildPrompt() {
-    if (includeTimeline && !requireShotApproval("Timeline-based prompt generation")) return;
+    if (!canUseProductionHandoff({ timelineEnabled: includeTimeline, shotLocked: shotSequenceLocked })) { requireShotApproval("Timeline-based prompt generation"); return; }
     if (!scenario.trim()) {
       setGenerationError("Please enter a scenario first.");
       return;
@@ -836,7 +833,9 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Local prompt generation failed.");
       setGenerated(data.prompt);
-      setPromptHistory(old => [{ id: `h-${Date.now()}`, projectName, prompt: data.prompt, createdAt: new Date().toISOString(), model }, ...old].slice(0, 40));
+      setGeneratedPromptMode(includeTimeline ? "timeline" : "draft");
+      setGeneratedPromptFingerprint(includeTimeline ? currentShotFingerprint : "");
+      setPromptHistory(old => [{ id: `h-${Date.now()}`, projectName, prompt: data.prompt, mode: includeTimeline ? "timeline" : "draft", fingerprint: includeTimeline ? currentShotFingerprint : "", createdAt: new Date().toISOString(), model }, ...old].slice(0, 40));
       setImageAnalysis(data.imageDescriptions || []);
     } catch (error) {
       setGenerationError(error.message || "Could not generate prompt locally.");
@@ -883,7 +882,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.1</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.3</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
@@ -1117,10 +1116,10 @@ export default function App() {
 
           <aside className="output-column">
             <div className="output-card">
-              <div className="output-head"><div><span className="eyebrow">YOUR LOCAL AI RESULT</span><h2>Generated prompt</h2></div><span className="output-icon"><WandSparkles size={18}/></span></div>
+              <div className="output-head"><div><span className="eyebrow">YOUR LOCAL AI RESULT</span><h2>Generated prompt</h2><small className="model-hint">{generatedPromptMode === "draft" ? "DRAFT · NON-TIMELINE PROMPT — NOT AN APPROVED PRODUCTION HANDOFF" : generatedPromptMode === "edited" ? "USER-EDITED PROMPT — REVIEW BEFORE HANDOFF" : generatedPromptFingerprint && generatedPromptFingerprint === currentShotFingerprint && shotSequenceLocked ? "APPROVED TIMELINE OUTPUT · CURRENT SHOT LOCK VALID" : "TIMELINE OUTPUT · APPROVAL STALE — REGENERATE BEFORE HANDOFF"}</small></div><span className="output-icon"><WandSparkles size={18}/></span></div>
               {generated ? (
                 <>
-                  <textarea className="prompt-editor" value={generated} onChange={e=>setGenerated(e.target.value)} aria-label="Edit generated prompt" />
+                  <textarea className="prompt-editor" value={generated} onChange={e=>{setGenerated(e.target.value);setGeneratedPromptMode("edited");}} aria-label="Edit generated prompt" />
                   <div className="output-actions"><button className="copy-button" onClick={copyPrompt}>{copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? "Copied" : "Copy prompt"}</button><button className="icon-button" title="Regenerate" onClick={buildPrompt}><RefreshCw size={16}/></button></div>
                   <div className="section-copy"><b>Copy a section</b>{promptBlocks.map((block,i)=><button className="toolbar-btn" key={i} onClick={()=>navigator.clipboard.writeText(block.content)}>{block.title}</button>)}</div>
                   <div className="compare-panel"><b>Compare with an earlier version</b><select value={compareHistoryId} onChange={e=>setCompareHistoryId(e.target.value)}><option value="">Choose a saved version…</option>{promptHistory.map(item=><option key={item.id} value={item.id}>{item.projectName} · {new Date(item.createdAt).toLocaleString()}</option>)}</select>{comparedPrompt && <div className="compare-grid"><div><small>Earlier version</small><pre>{comparedPrompt}</pre></div><div><small>Current edited version</small><pre>{generated}</pre></div></div>}</div>
@@ -1129,7 +1128,7 @@ export default function App() {
                 <div className="empty-output"><div className="empty-icon"><Sparkles size={24}/></div><b>Your prompt will appear here</b><p>Enter your scenario, add any optional reference images, choose your video settings, then generate.</p></div>
               )}
             </div>
-            <div className="summary-card history-card"><h3><Clock3 size={15}/> Prompt history <span className="history-count">{promptHistory.length}</span></h3>{promptHistory.length ? promptHistory.slice(0,8).map(item=><div className="history-item" key={item.id}><div><b>{item.projectName || "Untitled project"}</b><small>{new Date(item.createdAt).toLocaleString()} · {item.model}</small></div><button className="toolbar-btn" onClick={()=>setGenerated(item.prompt)}>Restore</button></div>) : <p className="model-hint">Generated prompt versions will appear here.</p>}</div>
+            <div className="summary-card history-card"><h3><Clock3 size={15}/> Prompt history <span className="history-count">{promptHistory.length}</span></h3>{promptHistory.length ? promptHistory.slice(0,8).map(item=><div className="history-item" key={item.id}><div><b>{item.projectName || "Untitled project"}</b><small>{new Date(item.createdAt).toLocaleString()} · {item.model}</small></div><button className="toolbar-btn" onClick={()=>{setGenerated(item.prompt);setGeneratedPromptMode(item.mode || "draft");setGeneratedPromptFingerprint(item.fingerprint || "");}}>Restore</button></div>) : <p className="model-hint">Generated prompt versions will appear here.</p>}</div>
             <div className="summary-card local-ai-card">
               <h3><WandSparkles size={15}/> Local AI engine</h3>
               <div className={`connection-state ${localStatus.ok ? "connected" : "disconnected"}`}>

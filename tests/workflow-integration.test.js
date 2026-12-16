@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const app = fs.readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+function bodyOf(name) {
+  const start = app.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `Expected ${name} to exist`);
+  const next = app.indexOf('\n  function ', start + 10);
+  const nextAsync = app.indexOf('\n  async function ', start + 10);
+  const ends = [next, nextAsync].filter(index => index !== -1);
+  return app.slice(start, ends.length ? Math.min(...ends) : app.length);
+}
+
+test('AI Director checks current scene confirmation before calling its endpoint', () => {
+  const fn = bodyOf('runAIDirector');
+  assert.match(fn, /if\s*\(!sceneBreakdownConfirmed\)/);
+  assert.match(fn, /fetch\("\/api\/auto-direct"/);
+});
+
+test('timeline prompt generation uses the shared handoff gate', () => {
+  const fn = bodyOf('buildPrompt');
+  assert.match(fn, /canUseProductionHandoff\(\{\s*timelineEnabled:\s*includeTimeline,\s*shotLocked:\s*shotSequenceLocked\s*\}\)/);
+});
+
+test('all production exports check current shot approval', () => {
+  for (const name of ['exportStoryboard', 'exportStoryboardPng', 'exportProductionDossier', 'exportShotListCsv']) {
+    assert.match(bodyOf(name), /requireShotApproval\(/, `${name} must require current shot approval`);
+  }
+});
+
+test('reopening scene review clears both scene confirmation and shot approval', () => {
+  const index = app.indexOf('Reopen scene review');
+  assert.notEqual(index, -1);
+  const handler = app.slice(Math.max(0, index - 500), index + 900);
+  assert.match(handler, /setSceneApprovalFingerprint\(""\)/);
+  assert.match(handler, /setApprovedShotFingerprint\(""\)/);
+});
+
+test('prompt output identifies drafts and stale timeline approval', () => {
+  assert.match(app, /DRAFT · NON-TIMELINE PROMPT — NOT AN APPROVED PRODUCTION HANDOFF/);
+  assert.match(app, /TIMELINE OUTPUT · APPROVAL STALE — REGENERATE BEFORE HANDOFF/);
+  assert.match(app, /USER-EDITED PROMPT — REVIEW BEFORE HANDOFF/);
+  assert.match(app, /setGeneratedPromptMode\(\"edited\"\)/);
+});
+
+test('manually edited prompt is labeled for human review', () => {
+  assert.match(app, /USER-EDITED PROMPT — REVIEW BEFORE HANDOFF/);
+  assert.match(app, /setGeneratedPromptMode\("edited"\)/);
+});
+
+
+test('shot approval stays unavailable until the current image bundle has hydrated', () => {
+  assert.match(app, /sceneConfirmed:\s*sceneBreakdownConfirmed\s*&&\s*imageBundleReady/);
+  assert.match(app, /finally\(\(\)\s*=>\s*setImageBundleReady\(true\)\)/);
+});
