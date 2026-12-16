@@ -200,6 +200,61 @@ app.post("/api/repair-scene", async (req, res) => {
 });
 
 
+
+app.post("/api/optimize-cinematic-prompt", async (req, res) => {
+  const { model, mode = "Text-to-video", prompt = "", description = "", scene = {}, cameraDirection = {}, storyBible = {}, characterMap = [], propMap = [], referenceImagePresent = false, referenceSummary = [] } = req.body || {};
+  if (!String(prompt || description || "").trim()) return res.status(400).json({ error: "Provide a scene prompt or description to optimize." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const imageMode = String(mode).toLowerCase().includes("image") || String(mode).toLowerCase().includes("reference") || String(mode).toLowerCase().includes("frame");
+  const system = `You are a cinematic prompt editor and camera director for AI video generation, especially MiniMax H3. Produce concise, production-ready instructions. Apply these evidence-informed rules:
+1) Front-load subject and primary action; use a clear ordered structure: subject, action, setting, camera, lighting, style, and audio only when the model/workflow supports audio.
+2) Use concrete film language: shot size, angle, camera path, lighting direction/quality, lens/depth, palette/style. Avoid relying on vague words such as cinematic, beautiful, amazing, professional, high quality or epic.
+3) Choose ONE primary camera movement for this generated shot. Do not stack unrelated pans/orbits/pushes/tilts. Static/locked-off counts as one movement choice.
+4) Keep the primary action physically clear and manageable. Replace generic speed adjectives with observable physical motion and cause/effect.
+5) Keep the prompt focused; remove redundant adjectives and competing instructions. A compact prompt is preferred; do not force a hard word limit if story-critical detail requires more.
+6) State desired outcomes positively (stable silhouette, steady lighting, natural hand motion) rather than appending a generic negative list, unless a separate negative field is explicitly supported. This endpoint has no separate negative field.
+7) For image-to-video/reference modes, the uploaded image already defines visible subject appearance/composition. Do not re-describe those pixels in conflicting detail; direct motion, camera behavior and preservation constraints. Do not invent unseen details.
+8) Respect the supplied Story Bible, character/prop maps and scene continuity exactly. Never invent wardrobe, props, ownership, location changes, dialogue, injuries or chronology.
+9) For multiple-shot/reference workflows, use explicit shot timing and transitions only when the input mode supports them; do not collapse multiple shots into one camera move.
+Return ONLY valid JSON: {"quality":"Strong"|"Needs review"|"Major conflicts","summary":"brief","optimizedPrompt":"complete revised prompt","wordCount":0,"shotPlan":"one-sentence camera rationale","findings":[{"level":"high"|"medium"|"low","title":"...","detail":"..."}],"avoided":["..."],"modelNotes":"audio/model compatibility note"}. Do not include markdown fences. Keep up to 8 findings. If source prompt conflicts with canon, preserve canon and report the conflict instead of silently changing story facts.`;
+  try {
+    const raw = await ollamaChat({
+      model: selectedModel,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify({
+          generationMode: mode, sourcePrompt: String(prompt).slice(0, 10000), sceneDescription: String(description).slice(0, 5000),
+          scene: { title: scene.title, location: scene.location, time: scene.time, duration: scene.duration, costumes: scene.costumes, props: scene.props, transition: scene.transition },
+          requestedCameraDirection: cameraDirection, storyBible, characterMap: Array.isArray(characterMap) ? characterMap.slice(0, 40) : [],
+          propMap: Array.isArray(propMap) ? propMap.slice(0, 40) : [], referenceImagePresent: Boolean(referenceImagePresent),
+          referenceRoles: Array.isArray(referenceSummary) ? referenceSummary.slice(0, 12) : []
+        }, null, 2) }
+      ],
+      options: { temperature: 0.15 }, keep_alive: "5m", format: "json"
+    });
+    let report;
+    try { report = JSON.parse(raw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "")); }
+    catch { throw new Error("The local model did not return a valid prompt report. Try again."); }
+    const optimizedPrompt = String(report.optimizedPrompt || "").trim().slice(0, 12000);
+    if (!optimizedPrompt) throw new Error("The local model returned no optimized prompt.");
+    const findings = Array.isArray(report.findings) ? report.findings.slice(0, 8).map(item => ({
+      level: ["high","medium","low"].includes(item.level) ? item.level : "low",
+      title: String(item.title || "Prompt check").slice(0, 160), detail: String(item.detail || "").slice(0, 500)
+    })) : [];
+    res.json({ report: {
+      quality: ["Strong","Needs review","Major conflicts"].includes(report.quality) ? report.quality : "Needs review",
+      summary: String(report.summary || "Prompt optimized using the selected cinematic direction.").slice(0, 700),
+      optimizedPrompt, wordCount: optimizedPrompt.split(/\\s+/).filter(Boolean).length,
+      shotPlan: String(report.shotPlan || "").slice(0, 500), findings,
+      avoided: Array.isArray(report.avoided) ? report.avoided.slice(0, 10).map(x => String(x).slice(0, 180)) : [],
+      modelNotes: String(report.modelNotes || (imageMode ? "Image/reference mode: prompt focuses on motion and preservation, not re-describing visible pixels." : "Audio instructions should be retained only if the selected generation model supports audio.")).slice(0, 500)
+    }, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Prompt optimization failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/visual-identity-audit", async (req, res) => {
   const { model, visionModel, scenario, images = [], characterMap = [], propMap = [], storyBible = {}, scenes = [] } = req.body || {};
   if (!Array.isArray(images) || images.length < 1 || images.length > 8) {

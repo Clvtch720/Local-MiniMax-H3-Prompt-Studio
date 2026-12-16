@@ -1,4 +1,28 @@
-# MiniMax H3 Prompt Studio v2.5
+# MiniMax H3 Prompt Studio v2.6
+
+## v2.6 — AI Cinematic Prompt Intelligence & Camera Director
+
+Research-informed from the supplied Luma, LTX, PixVerse, MiniMax H3 Prompt Generator, and Awesome MiniMax H3 Prompts references.
+
+- Adds a Camera Director with generation mode, shot size, camera angle, one primary camera movement, lighting direction, style anchor, and optional audio direction.
+- Adds a local Ollama prompt optimizer for the active scene.
+- Applies concise prompt structure, subject/action priority, concrete cinematography language, positive constraints, and canon preservation.
+- Image-to-video/reference mode prioritizes motion and camera behavior instead of repeating visible reference details.
+- Includes prompt findings and a reviewable optimized draft. Applying the draft is a separate user action.
+- Adds a deterministic client-side prompt inspection helper for empty prompts, overlong prompts, generic adjectives, stacked camera moves, conflicting pace, reference-image over-description, and negative-list phrasing.
+- No cloud AI service is added. The new `POST /api/optimize-cinematic-prompt` endpoint uses the configured local Ollama text model.
+- Audio direction is optional and should be used only when the selected generation workflow supports audio. There is no separate negative-prompt field in this optimizer, so constraints are expressed positively.
+
+## Research rule summary
+
+- Luma: six-part prompt framework, front-loaded priorities, one camera move, reference-image and character consistency guidance.
+- LTX: seven-part structure including audio, explicit camera/lighting direction, transition and sound continuity.
+- PixVerse: concise high-signal prompts, avoid vague quality terms, stacked camera moves, generic negative lists, speed overload, and restating image references.
+- MiniMax H3 Prompt Generator: generation modes, reference roles, timed shots, global audio and editable drafts.
+- Awesome MiniMax H3 Prompts: reference mapping, time-coded shots, character/prop continuity, camera paths, and evidence-aware review.
+
+
+
 
 ## v2.5 — AI Character & Visual Identity Lock
 
