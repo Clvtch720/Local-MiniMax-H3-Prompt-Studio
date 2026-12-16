@@ -1,4 +1,10 @@
-# MiniMax H3 Prompt Studio v2.8
+# MiniMax H3 Prompt Studio v2.9
+## v2.9 — Visual storyboard contact sheet
+
+- Export the complete chronological storyboard as a high-resolution PNG contact sheet.
+- Each shot tile includes a planning-frame sketch, time range, camera/framing metadata, action summary, focus/transition details, and its linked reference image when available.
+- The existing HTML storyboard and production dossier exports remain available.
+- PNG rendering happens locally in the browser; no image-generation API is required.
 
 ## v2.8 — AI Shot Intelligence & Storyboard Review
 
