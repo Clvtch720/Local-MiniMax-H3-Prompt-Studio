@@ -105,3 +105,20 @@
 .scene-prompt-output { min-height:240px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; line-height:1.55; }
 .scene-generate-row { justify-content:flex-start; flex-wrap:wrap; margin-top:4px; }
 @media (max-width: 640px) { .scene-tab { gap:8px; padding:9px; } .scene-prompt-state { display:none; } .scene-toolbar, .scene-editor-head { align-items:flex-start; } }
+
+
+/* v2.3 AI Film Continuity Auditor */
+.continuity-audit-controls {
+  margin: 16px 0 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line, rgba(148,163,184,.22));
+  border-radius: 14px;
+  background: var(--panel-soft, rgba(148,163,184,.06));
+}
+.audit-control-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.audit-control-heading b { display:block; font-size:14px; }
+.audit-control-heading p { margin:5px 0 0; color:var(--muted, #8993a4); font-size:12px; }
+.audit-control-heading output { font-size:18px; font-weight:750; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.audit-control-heading output span { color:var(--muted, #8993a4); font-size:12px; font-weight:500; }
+.audit-range { display:block; width:100%; margin:16px 0 4px; accent-color:var(--accent, #8b7cff); cursor:pointer; }
+.audit-range-labels { display:flex; justify-content:space-between; color:var(--muted, #8993a4); font-size:11px; }

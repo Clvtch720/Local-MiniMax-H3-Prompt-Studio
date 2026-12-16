@@ -1,4 +1,14 @@
-# MiniMax H3 Prompt Studio v2.2 — Multi-Scene Film Director
+# MiniMax H3 Prompt Studio v2.3 — AI Film Continuity Auditor
+
+## What's new in v2.3
+
+- **AI Film Continuity Auditor:** expanded local Ollama audit covering character identity/appearance, wardrobe/hairstyle/injuries/physical condition, prop identity/ownership/transfers/positions, location geography, chronology/day-night progression, scene transitions/action carry-over, and generated prompts against the shared Story Bible.
+- **0–200 second audit window:** set the audit endpoint with a slider; the auditor checks the requested timeline from 0 seconds through that endpoint, capped at 200 seconds.
+- **Scene-to-scene comparison:** the auditor is instructed to compare adjacent scenes and shots, use supplied timing where available, and flag missing timing rather than invent timestamps.
+- **Actionable report:** up to 20 findings with severity, category, affected scene/shot/entity, explanation, and suggested correction. The audit is read-only and never silently edits the project.
+- Retains the v2.2 multi-scene workflow, Story Bible, local-only Ollama processing, project import/export and all existing production tools.
+
+## What's new in v2.2 — Multi-Scene Film Director
 
 ## What's new in v2.2
 
