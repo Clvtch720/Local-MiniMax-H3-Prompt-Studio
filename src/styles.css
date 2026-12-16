@@ -122,3 +122,12 @@
 .audit-control-heading output span { color:var(--muted, #8993a4); font-size:12px; font-weight:500; }
 .audit-range { display:block; width:100%; margin:16px 0 4px; accent-color:var(--accent, #8b7cff); cursor:pointer; }
 .audit-range-labels { display:flex; justify-content:space-between; color:var(--muted, #8993a4); font-size:11px; }
+
+
+/* v2.4 scene continuity repair */
+.scene-repair-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;color:var(--muted,#aaa)}
+.scene-repair-actions span{font-size:12px}
+.scene-repair-preview{display:grid;gap:12px;margin:14px 0;padding:16px;border:1px solid rgba(159,135,255,.45);border-radius:12px;background:rgba(112,91,180,.09)}
+.scene-repair-preview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.scene-repair-preview-head>div{display:flex;gap:8px;flex-wrap:wrap}
+.scene-repair-preview ul{margin:0;padding-left:20px;color:var(--muted,#aaa)}

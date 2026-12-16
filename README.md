@@ -1,4 +1,19 @@
-# MiniMax H3 Prompt Studio v2.3 — AI Film Continuity Auditor
+# MiniMax H3 Prompt Studio v2.4
+
+## v2.4 — AI Scene Repair & Auto-Continuity Correction
+
+This release builds on v2.3 and adds a review-before-apply repair workflow for generated scene prompts. In the Multi-Scene Film Director, generate a scene prompt, then choose **AI repair scene continuity**. The local Ollama model compares the selected prompt with the ordered scene list, adjacent scene details, the shared Story Bible, and global character/prop maps. It returns a proposed complete prompt, a list of proposed changes, and unresolved uncertainties. You can edit the proposal, accept it, or discard it. The original prompt is not overwritten until you accept the repair. After accepting, run the full continuity audit again.
+
+Repairs are intentionally conservative: the model is instructed not to invent events, dialogue, characters, props, wardrobe changes, injuries, handovers, or time jumps. AI output still requires human review.
+
+### v2.4 API
+
+- `POST /api/repair-scene` — prepares a continuity-safe replacement prompt for one existing scene.
+- Requires the selected `sceneId`, the full ordered `scenes` array, Story Bible, character map, and prop map.
+- Uses the configured local Ollama model; no cloud AI service is added.
+
+---
+
 
 ## What's new in v2.3
 
