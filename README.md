@@ -1,8 +1,8 @@
-# MiniMax H3 Prompt Studio v1.3
+# MiniMax H3 Prompt Studio v1.4
 
 A local-first workspace for planning, directing, checking, and writing structured MiniMax H3 video prompts. Prompt writing and reference-image analysis run through Ollama on your computer. The app does not call a cloud LLM API.
 
-## What's new in v1.3
+## What's new in v1.4
 
 - Set each reference image's authority: **Primary authority**, **Supporting reference**, or **Inspiration only**.
 - Define the exact scope governed by each image, such as a central aisle, one character's wardrobe, a prop design, or a lighting setup.
@@ -88,11 +88,11 @@ npm run build
 ```powershell
 git init
 git add .
-git commit -m "MiniMax H3 Prompt Studio v1.3"
+git commit -m "MiniMax H3 Prompt Studio v1.4"
 ```
 
 
-## v1.3 — Shot-by-shot continuity ledger
+## v1.4 — Shot-by-shot continuity ledger
 
 - Each shot now has a character visibility ledger: present, entering, exiting, or off-screen, plus position/eyeline notes.
 - Each shot now has a prop possession ledger: holder or stationary/off-screen state, plus location/handling notes.
@@ -100,3 +100,16 @@ git commit -m "MiniMax H3 Prompt Studio v1.3"
 - Local Ollama prompt generation receives these shot-level records and is instructed to preserve them across adjacent shots.
 - Ledger data is stored inside each timeline shot, so it follows existing autosave, project save, and JSON export/import behavior.
 - Checks are advisory and cannot guarantee that a video model will render continuity correctly.
+
+
+## v1.4 — Scene geography & choreography map
+
+- Define room/camera orientation and fixed geography anchors such as the entrance, central aisle, dais, pillars, and guest seating.
+- Assign each named character a default scene zone and facing direction.
+- View a simple nine-zone room-planning diagram showing character home zones.
+- Override a character's zone per shot in the continuity ledger.
+- Rule-based continuity inspection flags unexplained zone changes between adjacent shots.
+- Local Ollama generation receives the geography map and is instructed to preserve fixed room layout, background guest seating, and physically plausible movement paths across camera changes.
+- Geography settings are included in browser autosave, saved projects, and JSON export/import.
+
+The zone diagram is a planning aid, not a measured floor plan or a guarantee that a video model will reproduce exact coordinates.

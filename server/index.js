@@ -47,7 +47,7 @@ app.post("/api/generate", async (req, res) => {
     scenario, duration, aspect, resolution, style, camera, motion,
     startImageId, finalImageId, references = [], images = [],
     keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity = "", includeTimeline, negative, model,
-    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], qualityReport = [], referenceConflicts = [], promptSections = {}
+    visionModel, timeline = [], summaryText = "", styleOpening = "", audioMode = "", soundscape = "", music = "", characterMap = [], propMap = [], spatialMap = {}, qualityReport = [], referenceConflicts = [], promptSections = {}
   } = req.body || {};
 
   if (!scenario?.trim()) return res.status(400).json({ error: "Please enter a scenario first." });
@@ -103,6 +103,9 @@ Rules:
 - When character/wardrobe locking is enabled, preserve each referenced character's face, age appearance, hairstyle, clothing layers, accessories, and silhouette across every shot. Do not merge identities or transfer clothing between characters.
 - Follow the structured character relationship map. Each named character must match its assigned image token, story role, and continuity requirements; never merge identities or transfer appearance between characters.
 - Follow the structured prop ownership map. Each named prop must match its assigned reference and owner/handler; preserve its handling rules and physical possession across shots. Never duplicate, swap, teleport, or silently transfer a prop.
+- Treat the scene geography map as the fixed coordinate system for the location. Preserve the stated room/camera orientation, entrance, central aisle, dais/platform, doors, pillars, furniture, and named anchors. Character default zones and facing directions establish their baseline blocking. A per-shot zone override takes precedence for that shot only.
+- When preserve_background_positions is enabled, background guests retain their assigned seating and positions across camera angle changes; a new camera view must not rearrange the room or move extras. Camera reframing changes what is visible, not the underlying geography.
+- A character changing zones must follow a physically plausible, explicitly described path. Do not teleport characters between seats, aisle, platform, or room zones. Respect shot-by-shot zone overrides and report unexplained jumps rather than inventing choreography.
 - For start and final frames, preserve their distinct roles and describe a coherent transition between them without changing unrelated design details.
 - Describe visible actions chronologically with physically plausible movement and continuity.
 - Treat each timeline entry as a complete shot-direction record. Respect its camera angle, framing/shot size, camera movement, screen direction/axis, character blocking, transition, and optional dialogue fields.
@@ -133,6 +136,7 @@ Rules:
       audio_direction: { mode: audioMode, environmental_sound_and_effects: soundscape, music_direction: music },
       consistency: { preserve_character_consistency: !!keepCharacters, preserve_environment_consistency: !!keepEnvironment, lock_environment_architecture_and_layout: !!lockEnvironment, lock_character_identity_and_wardrobe: !!lockWardrobe },
       character_relationship_map: characterMap,
+      scene_geography_and_choreography_map: spatialMap,
       prop_ownership_map: propMap,
       prop_ownership_and_continuity_rules: propContinuity,
       pre_generation_quality_inspection: qualityReport,

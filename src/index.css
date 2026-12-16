@@ -1,0 +1,4 @@
+
+/* v1.4 scene geography planner */
+.spatial-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 8px;padding:10px;border:1px solid var(--line,#393744);border-radius:10px;background:#15141d}.spatial-cell{min-height:58px;padding:9px;border:1px solid #454153;border-radius:7px;background:#201e2a;display:flex;flex-direction:column;gap:5px;justify-content:center;text-align:center}.spatial-cell b{font-size:10px;color:#e6e1f5}.spatial-cell small{font-size:9px;color:#a6a1b5;overflow-wrap:anywhere}.spatial-cell.axis-cell{border-color:#7869b9;background:#29243b}.spatial-card .check-line{margin-top:12px}.ledger-row label{gap:5px}.ledger-row label select+select{margin-top:5px}
+@media(max-width:650px){.spatial-cell{min-height:50px;padding:6px}.spatial-cell b{font-size:9px}}
