@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.12.0 — Scene-division scoring and autonomous improvement
+- Adds a rule-weighted scene-division score to the automatic screenplay-to-scenes preview.
+- Adds a bounded local-Ollama analyze/repair loop with up to eight repair attempts and re-analysis after every candidate.
+- Scores are computed locally from structured audit classifications: finding severity, source coverage, chronology, and per-scene review status. Ollama does not choose the numeric score.
+- Only strictly higher-scoring candidates replace the current best; equal/lower scores, repeated candidates, and invalid repairs preserve the best-scoring version.
+- Shows score history, remaining findings, and whether 100/100 was reached. A perfect score is not guaranteed; the loop stops safely when no improvement is found.
+- The user must still review and apply the proposed scene breakdown; scene confirmation and shot-generation gates remain unchanged.
+
 ## v2.11.0
 - Added AI Scene Suitability Audit for source-to-scene coverage, omissions, unsupported additions, chronology, duplication, and continuity.
 - Added scene-by-scene review and severity-ranked findings.

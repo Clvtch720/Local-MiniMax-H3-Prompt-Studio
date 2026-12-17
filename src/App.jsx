@@ -230,6 +230,8 @@ export default function App() {
   const [scriptBreakdown, setScriptBreakdown] = useState(null);
   const [scriptBreakdownBusy, setScriptBreakdownBusy] = useState(false);
   const [scriptBreakdownStatus, setScriptBreakdownStatus] = useState("");
+  const [sceneDivisionOptimizing, setSceneDivisionOptimizing] = useState(false);
+  const [sceneDivisionOptimization, setSceneDivisionOptimization] = useState(null);
   const [sceneSuitabilityAudit, setSceneSuitabilityAudit] = useState(null);
   const [sceneSuitabilityBusy, setSceneSuitabilityBusy] = useState(false);
   const [sceneSuitabilityStatus, setSceneSuitabilityStatus] = useState("");
@@ -413,6 +415,19 @@ export default function App() {
       setScriptBreakdownStatus(`Identified ${data.scenes?.length || 0} scenes. Review the breakdown before applying it.`);
     } catch (error) { setScriptBreakdownStatus(error.message || "Could not break down the script."); }
     finally { setScriptBreakdownBusy(false); }
+  }
+  async function optimizeSceneDivision() {
+    if (!scriptBreakdown?.length || !scenario.trim()) return;
+    if (!localStatus.ok) { setScriptBreakdownStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    setSceneDivisionOptimizing(true); setSceneDivisionOptimization(null);
+    setScriptBreakdownStatus("Scoring the proposed scene division, then repairing only when a new version improves the score…");
+    try {
+      const response = await fetch("/api/optimize-scene-division", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: scriptDraft.trim() || scenario, scriptText: scriptDraft, scenes: scriptBreakdown, model }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Scene division optimization failed.");
+      setScriptBreakdown(data.scenes || scriptBreakdown); setSceneDivisionOptimization(data);
+      setScriptBreakdownStatus(data.reached100 ? "Scene division reached 100/100. Review the scenes before applying." : `Optimization stopped at ${data.score}/100. The best-scoring version was retained; review remaining findings before applying.`);
+    } catch (error) { setScriptBreakdownStatus(error.message || "Could not optimize scene division."); }
+    finally { setSceneDivisionOptimizing(false); }
   }
   function applyScriptBreakdown() {
     if (!scriptBreakdown?.length) return;
@@ -1120,7 +1135,7 @@ export default function App() {
                 <textarea className="script-breakdown-input" value={scriptDraft} onChange={e=>setScriptDraft(e.target.value)} placeholder="Paste your screenplay, episode outline, or story treatment here. Include scene headings if available…"/>
                 <div className="script-breakdown-actions"><button className="director-button" onClick={breakScriptIntoScenes} disabled={scriptBreakdownBusy || !localStatus.ok || !scriptDraft.trim()}><WandSparkles size={15}/>{scriptBreakdownBusy ? "Breaking down script…" : "Analyze & draft scenes"}</button><span>Existing scenes are not changed until you apply the reviewed breakdown.</span></div>
                 {scriptBreakdownStatus && <p className="director-status">{scriptBreakdownStatus}</p>}
-                {scriptBreakdown?.length > 0 && <div className="script-breakdown-preview"><div className="script-breakdown-preview-head"><b>Proposed scene breakdown · {scriptBreakdown.length} scenes</b><div><button className="toolbar-btn" onClick={applyScriptBreakdown}><Check size={13}/> Apply to film timeline</button><button className="toolbar-btn" onClick={()=>setScriptBreakdown(null)}>Discard</button></div></div>{scriptBreakdown.map((scene,index)=><article className="script-scene-preview" key={`${index}-${scene.title}`}><b>{String(index+1).padStart(2,"0")} · {scene.title}</b><small>{scene.location || "Location unspecified"} · {scene.time || "Time unspecified"} · {scene.duration || 8}s</small><p>{scene.description}</p>{scene.transition && <small>Transition: {scene.transition}</small>}</article>)}</div>}
+                {scriptBreakdown?.length > 0 && <div className="script-breakdown-preview"><div className="script-breakdown-preview-head"><b>Proposed scene breakdown · {scriptBreakdown.length} scenes</b><div><button className="director-button" onClick={optimizeSceneDivision} disabled={sceneDivisionOptimizing || !localStatus.ok}><WandSparkles size={13}/>{sceneDivisionOptimizing ? "Optimizing scene division…" : "Analyze & improve score to 100"}</button><button className="toolbar-btn" onClick={applyScriptBreakdown}><Check size={13}/> Apply to film timeline</button><button className="toolbar-btn" onClick={()=>{setScriptBreakdown(null);setSceneDivisionOptimization(null);}}>Discard</button></div></div>{sceneDivisionOptimization && <div className="scene-division-score"><div><strong>{sceneDivisionOptimization.score}<small>/100</small></strong><span>Rule-weighted AI audit score · {sceneDivisionOptimization.reached100 ? "All rubric checks passed" : "Best version retained; not yet perfect"}</span></div><p>{sceneDivisionOptimization.audit?.summary}</p><small>Scoring: starts at 100; deducts for critical/high/medium/low findings, incomplete source coverage, chronology uncertainty, and scene-level review failures. The numeric score is computed locally from AI audit classifications, not generated by Ollama. A score of 100 means no reported issues; it is not a guarantee of artistic perfection.</small><div className="scene-division-history">{sceneDivisionOptimization.history?.map((entry,index)=><small key={`${entry.cycle}-${index}`}>{entry.label} · {entry.score}/100 · {entry.findings} finding(s){entry.candidateScore !== undefined ? ` · candidate ${entry.candidateScore}/100` : ""}</small>)}</div>{sceneDivisionOptimization.audit?.findings?.length > 0 && <ul>{sceneDivisionOptimization.audit.findings.map((finding,index)=><li key={index}><b>{finding.severity.toUpperCase()} · {finding.title}:</b> {finding.recommendation}</li>)}</ul>}</div>}{scriptBreakdown.map((scene,index)=><article className="script-scene-preview" key={`${index}-${scene.title}`}><b>{String(index+1).padStart(2,"0")} · {scene.title}</b><small>{scene.location || "Location unspecified"} · {scene.time || "Time unspecified"} · {scene.duration || 8}s</small><p>{scene.description}</p>{scene.transition && <small>Transition: {scene.transition}</small>}</article>)}</div>}
               </div>
               <div className="scene-toolbar"><div><b>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</b><small>Film order · cumulative duration {scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0)} seconds</small></div><button className="director-button" onClick={addScene}><Plus size={15}/> Add scene</button></div>
               <div className="scene-suitability-panel">
