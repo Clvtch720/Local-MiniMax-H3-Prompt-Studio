@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.0
+- Fix Script-to-scenes importer displaying `[object Object]` when saved draft/scenario fields contain structured objects.
+- Normalize object and array source values into readable text before display and before calling the breakdown endpoint.
+- Add regression coverage for structured importer drafts.
+
+
 ## v2.12.0 — Scene-division scoring and autonomous improvement
 - Adds a rule-weighted scene-division score to the automatic screenplay-to-scenes preview.
 - Adds a bounded local-Ollama analyze/repair loop with up to eight repair attempts and re-analysis after every candidate.

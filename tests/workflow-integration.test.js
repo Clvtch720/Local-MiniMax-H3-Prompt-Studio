@@ -76,3 +76,11 @@ test('prompt generation sends authored scenes and appends mandatory continuity l
   assert.match(server, /authored_scene_actions_that_must_not_be_lost/);
   assert.match(server, /scene_environment_locks/);
 });
+
+test('script importer normalizes object-valued drafts instead of rendering [object Object]', () => {
+  assert.match(app, /function normalizeScriptText\(value\)/);
+  assert.match(app, /JSON\.stringify\(value, null, 2\)/);
+  assert.match(app, /setScriptDraft\(normalizeScriptText\(d\.scriptDraft\)\)/);
+  assert.match(app, /setScriptDraft\(normalizeScriptText\(item\.scriptDraft\)\)/);
+  assert.match(app, /const source = normalizeScriptText\(sourceText\)\.trim\(\)/);
+});
