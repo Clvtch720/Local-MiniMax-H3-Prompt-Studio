@@ -26,6 +26,26 @@ async function saveImageBundle(key, assets) { const db = await openImageDb(); co
 async function readImageBundle(key) { const db = await openImageDb(); const value = await new Promise((resolve, reject) => { const tx = db.transaction("bundles", "readonly"); const req = tx.objectStore("bundles").get(key); req.onsuccess = () => resolve(req.result || []); req.onerror = () => reject(req.error); }); db.close(); return value.map((a) => { const [head, body] = a.dataUrl.split(","); const mime = head.match(/data:(.*?);base64/)[1]; const raw = atob(body); const bytes = Uint8Array.from(raw, c => c.charCodeAt(0)); const file = new File([bytes], a.name, { type: mime }); return { ...a, file, url: URL.createObjectURL(file) }; }); }
 function assetToDataUrl(file) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(file); }); }
 
+function normalizeScriptText(value) {
+  if (typeof value === "string") return value;
+  if (value == null) return "";
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(normalizeScriptText).filter(Boolean).join("\\n\\n");
+  if (typeof value === "object") {
+    const preferred = ["text", "content", "script", "scenario", "screenplay", "story", "outline", "prompt", "value", "description"];
+    for (const key of preferred) {
+      if (value[key] != null) {
+        const normalized = normalizeScriptText(value[key]);
+        if (normalized.trim()) return normalized;
+      }
+    }
+    // If the object is a structured source without a conventional text field,
+    // show its readable JSON rather than JavaScript's "[object Object]".
+    try { return JSON.stringify(value, null, 2); } catch { return ""; }
+  }
+  return "";
+}
+
 function makeId(index) {
   return `<Picture${index + 1}>`;
 }
@@ -303,7 +323,7 @@ export default function App() {
       }
       if (cancelled) return;
       if (d) {
-        setProjectName(d.projectName || "Untitled video prompt"); setScenario(d.scenario || initialScenario); setScriptDraft(d.scriptDraft || "");
+        setProjectName(d.projectName || "Untitled video prompt"); setScenario(normalizeScriptText(d.scenario) || initialScenario); setScriptDraft(normalizeScriptText(d.scriptDraft));
         if (Array.isArray(d.scenes) && d.scenes.length) { setScenes(d.scenes); setActiveSceneId(d.activeSceneId || d.scenes[0].id); setSceneApprovalFingerprint(d.sceneApprovalFingerprint || ""); }
         setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
@@ -362,7 +382,7 @@ export default function App() {
   }
   async function loadProject(item) {
     setImageBundleReady(false);
-    setProjectName(item.projectName || "Untitled video prompt"); setScenario(item.scenario || ""); setScriptDraft(item.scriptDraft || ""); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setSceneApprovalFingerprint(item.sceneApprovalFingerprint || ""); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
+    setProjectName(item.projectName || "Untitled video prompt"); setScenario(normalizeScriptText(item.scenario)); setScriptDraft(normalizeScriptText(item.scriptDraft)); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setSceneApprovalFingerprint(item.sceneApprovalFingerprint || ""); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
     setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setApprovedShotFingerprint(item.approvedShotFingerprint || ""); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setGeneratedPromptMode(item.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(item.generatedPromptFingerprint || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
     setImageAnalysis([]);
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); } finally { setImageBundleReady(true); }
@@ -400,7 +420,7 @@ export default function App() {
     setScriptBreakdownStatus(`Confirmed ${scenes.length} scenes after suitability review. AI shot planning can now use this reviewed scene order.`);
   }
   async function breakScriptIntoScenes(sourceText = scriptDraft) {
-    const source = String(sourceText || "").trim();
+    const source = normalizeScriptText(sourceText).trim();
     if (!source) { setScriptBreakdownStatus("Enter a scenario, screenplay, or story outline first."); return; }
     setScriptDraft(source);
     setScriptBreakdownBusy(true); setScriptBreakdownStatus("Analyzing the story and identifying scene boundaries with local Ollama…"); setScriptBreakdown(null);
