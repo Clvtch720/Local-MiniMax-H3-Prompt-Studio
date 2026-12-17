@@ -193,7 +193,7 @@ app.post("/api/optimize-scene-division", async (req, res) => {
     let bestScore = scoreSceneDivision(audit);
     history.push({ cycle: 0, label: "Initial analysis", score: bestScore, findings: audit.findings.length, summary: audit.summary });
     seen.add(JSON.stringify(bestScenes));
-    for (let cycle = 1; cycle <= 8 && bestScore < 100; cycle++) {
+    for (let cycle = 1; cycle <= 20 && bestScore < 100; cycle++) {
       const repairSystem = `You are a conservative screenplay scene-breakdown editor. Improve the proposed scene list against the authoritative source and audit findings. Return ONLY JSON {"scenes":[{"title":"...","description":"...","location":"...","time":"...","duration":8,"costumes":"...","props":"...","transition":"..."}]}. Preserve every source event, order, named character and established fact. Fix only the cited omissions, unsupported additions, chronology, boundaries or clarity problems. Do not add plot material. Keep between 1 and 30 scenes. Do not merge distinct locations/times or split continuous action without reason. Keep unknown location/time as Unspecified.`;
       const repairRaw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: repairSystem }, { role: "user", content: JSON.stringify({ source: sourceText, screenplay: String(scriptText).slice(0, 30000), currentScenes: bestScenes, audit }) }], options: { temperature: 0.15 }, keep_alive: "5m", format: "json" });
       let repaired;
@@ -211,8 +211,9 @@ app.post("/api/optimize-scene-division", async (req, res) => {
         bestScenes = candidate; audit = candidateAudit; bestScore = candidateScore;
         history.push({ cycle, label: "Improved version kept", score: bestScore, findings: audit.findings.length, summary: audit.summary });
       } else {
-        history.push({ cycle, label: "No improvement · previous best restored", score: bestScore, candidateScore, findings: candidateAudit.findings.length, summary: "The proposed repair did not improve the score. Previous best version retained." });
-        break;
+        history.push({ cycle, label: "No improvement · previous best restored; retrying", score: bestScore, candidateScore, findings: candidateAudit.findings.length, summary: "This candidate did not improve the score. The best version remains unchanged; the optimizer will attempt another targeted repair using the current audit." });
+        // Keep searching: a single rejected candidate is not proof that no better repair exists.
+        // The seen-signature guard prevents endless repetition; the cycle limit bounds model calls.
       }
     }
     res.json({ scenes: bestScenes, score: bestScore, audit, history, reached100: bestScore === 100, model: selectedModel, provider: "ollama" });
