@@ -145,6 +145,32 @@ Rules:
   }
 });
 
+app.post("/api/analyze-scenes", async (req, res) => {
+  const { scenario, scriptText = "", scenes = [], model } = req.body || {};
+  const source = String(scenario || "").trim();
+  if (!source) return res.status(400).json({ error: "Enter the scenario before analyzing scene suitability." });
+  if (!Array.isArray(scenes) || !scenes.length || scenes.length > 30) return res.status(400).json({ error: "Provide between 1 and 30 scenes for review." });
+  if (scenes.some(scene => !String(scene?.title || "").trim() || !String(scene?.description || "").trim())) return res.status(400).json({ error: "Every scene needs a title and description before analysis." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const compactScenes = scenes.map((scene, index) => ({ order: index + 1, title: String(scene.title).slice(0, 160), description: String(scene.description).slice(0, 5000), location: String(scene.location || "Unspecified"), time: String(scene.time || "Unspecified"), duration: Number(scene.duration) || 8, costumes: String(scene.costumes || ""), props: String(scene.props || ""), transition: String(scene.transition || "") }));
+  const system = `You are a strict screenplay script supervisor. Determine whether the proposed scene breakdown faithfully and sufficiently represents the user's scenario/source screenplay. Treat the scenario and screenplay as authoritative; scenes are proposals to audit, not facts. Return ONLY JSON with this shape: {"overallStatus":"pass|review|fail","summary":"...","scenarioCoverage":"complete|partial|poor","chronology":"consistent|uncertain|inconsistent","sceneReviews":[{"order":1,"title":"...","status":"pass|review|fail","coverage":"...","missingBeats":[],"unsupportedAdditions":[],"continuityConcerns":[]}],"findings":[{"severity":"critical|high|medium|low","category":"coverage|invention|chronology|duplication|continuity|structure","title":"...","evidence":"...","recommendation":"...","sceneOrders":[1]}]}.
+Rules: Compare every important event, character, relationship, action, and outcome in the source against the scene list. Identify omitted or materially weakened story beats; invented plot events, characters, props, locations, or motivations; reordered events; duplicated scenes; scene boundaries that split continuous action without reason or merge clearly distinct locations/times; descriptions that are too vague to film; and contradictions between adjacent scenes. Do not flag creative camera choices. Distinguish explicit source facts from reasonable but uncertain interpretation. Never invent source evidence. Cite concise evidence by paraphrasing the supplied source or scene text. Every scene must receive one sceneReviews entry. Use fail for major omissions, unsupported major events, or chronology contradictions; review for smaller gaps/ambiguities; pass only when coverage and chronology are faithful. Do not mark pass just to be encouraging. Keep findings actionable and specific. If source is an outline, judge against that level of detail rather than demanding screenplay-level detail.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify({ scenario: source, screenplay: String(scriptText || "").slice(0, 30000), scenes: compactScenes }) }], options: { temperature: 0.1 }, keep_alive: "5m", format: "json" });
+    let parsed;
+    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model did not return valid scene-audit JSON. Retry or use a model with stronger instruction following."); }
+    if (!Array.isArray(parsed.sceneReviews) || parsed.sceneReviews.length !== compactScenes.length || !Array.isArray(parsed.findings)) throw new Error("The scene audit was incomplete. No confirmation decision was made; please analyze again.");
+    const allowed = new Set(["critical", "high", "medium", "low"]);
+    const findings = parsed.findings.slice(0, 60).map(f => ({ severity: allowed.has(f.severity) ? f.severity : "medium", category: String(f.category || "coverage").slice(0, 40), title: String(f.title || "Scene suitability concern").slice(0, 180), evidence: String(f.evidence || "").slice(0, 800), recommendation: String(f.recommendation || "Review this issue against the source.").slice(0, 800), sceneOrders: Array.isArray(f.sceneOrders) ? f.sceneOrders.filter(n => Number.isInteger(n) && n >= 1 && n <= compactScenes.length).slice(0, 10) : [] }));
+    const status = ["pass", "review", "fail"].includes(parsed.overallStatus) ? parsed.overallStatus : "review";
+    res.json({ overallStatus: status, summary: String(parsed.summary || "Review the scene findings before confirmation."), scenarioCoverage: ["complete", "partial", "poor"].includes(parsed.scenarioCoverage) ? parsed.scenarioCoverage : "partial", chronology: ["consistent", "uncertain", "inconsistent"].includes(parsed.chronology) ? parsed.chronology : "uncertain", sceneReviews: parsed.sceneReviews.map((r, i) => ({ order: i + 1, title: String(r.title || compactScenes[i].title), status: ["pass", "review", "fail"].includes(r.status) ? r.status : "review", coverage: String(r.coverage || "No coverage explanation returned."), missingBeats: Array.isArray(r.missingBeats) ? r.missingBeats.slice(0, 12).map(x => String(x).slice(0, 300)) : [], unsupportedAdditions: Array.isArray(r.unsupportedAdditions) ? r.unsupportedAdditions.slice(0, 12).map(x => String(x).slice(0, 300)) : [], continuityConcerns: Array.isArray(r.continuityConcerns) ? r.continuityConcerns.slice(0, 12).map(x => String(x).slice(0, 300)) : [] })), findings, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Scene suitability analysis failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
 app.post("/api/story-bible", async (req, res) => {
   const { model, scenario, current = {} } = req.body || {};
   if (!String(scenario || "").trim()) return res.status(400).json({ error: "Enter a scenario before building the Story Bible." });

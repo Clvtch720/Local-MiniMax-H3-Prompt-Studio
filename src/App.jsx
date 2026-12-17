@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { createSceneFingerprint, isSceneBreakdownConfirmed, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
+import { createSceneFingerprint, isSceneBreakdownConfirmed, isSceneAuditEligible, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
 import { buildPromptContinuityContext } from "./prompt-continuity.js";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
@@ -230,6 +230,9 @@ export default function App() {
   const [scriptBreakdown, setScriptBreakdown] = useState(null);
   const [scriptBreakdownBusy, setScriptBreakdownBusy] = useState(false);
   const [scriptBreakdownStatus, setScriptBreakdownStatus] = useState("");
+  const [sceneSuitabilityAudit, setSceneSuitabilityAudit] = useState(null);
+  const [sceneSuitabilityBusy, setSceneSuitabilityBusy] = useState(false);
+  const [sceneSuitabilityStatus, setSceneSuitabilityStatus] = useState("");
 
   const [sceneGenerating, setSceneGenerating] = useState(false);
   const [sceneStatus, setSceneStatus] = useState("");
@@ -372,10 +375,27 @@ export default function App() {
   }
   const activeScene = scenes.find(scene => scene.id === activeSceneId) || scenes[0];
   const sceneBreakdownConfirmed = isSceneBreakdownConfirmed({ scenario, scriptDraft, scenes, approvedFingerprint: sceneApprovalFingerprint });
+  const currentSceneAuditFingerprint = createSceneFingerprint({ scenario, scriptDraft, scenes });
+  const sceneAuditIsCurrent = sceneSuitabilityAudit?.fingerprint === currentSceneAuditFingerprint;
+  const sceneAuditHasBlockers = !!sceneSuitabilityAudit && !isSceneAuditEligible({ audit: sceneSuitabilityAudit, currentFingerprint: currentSceneAuditFingerprint }) && sceneAuditIsCurrent;
+  async function analyzeSceneSuitability() {
+    if (!scenario.trim() || !scenes.length) { setSceneSuitabilityStatus("Add a scenario and at least one scene first."); return; }
+    if (!localStatus.ok) { setSceneSuitabilityStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    setSceneSuitabilityBusy(true); setSceneSuitabilityAudit(null); setSceneSuitabilityStatus("Comparing every scene with the scenario, story events, and chronology using local Ollama…");
+    try {
+      const response = await fetch("/api/analyze-scenes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario, scriptText: scriptDraft, scenes, model }) });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Scene suitability analysis failed.");
+      setSceneSuitabilityAudit({ ...data, fingerprint: createSceneFingerprint({ scenario, scriptDraft, scenes }) });
+      setSceneSuitabilityStatus(`Scene analysis complete: ${data.overallStatus || "review"}. Check coverage, omissions, additions, and chronology below.`);
+    } catch (error) { setSceneSuitabilityStatus(error.message || "Could not analyze scene suitability."); }
+    finally { setSceneSuitabilityBusy(false); }
+  }
   function confirmSceneBreakdown() {
     if (!scenario.trim() || !scenes.length || scenes.some(scene => !String(scene.title || "").trim() || !String(scene.description || "").trim())) { setScriptBreakdownStatus("Scene confirmation blocked: add a project source, a scene title, and a scene description for every scene."); return; }
+    if (!sceneAuditIsCurrent) { setScriptBreakdownStatus("Scene confirmation blocked: run Analyze scene suitability on the current scenario and scene list first."); return; }
+    if (!isSceneAuditEligible({ audit: sceneSuitabilityAudit, currentFingerprint: currentSceneAuditFingerprint })) { setScriptBreakdownStatus("Scene confirmation blocked: the audit found major omissions, unsupported story additions, or chronology problems. Correct the scenes and analyze them again."); return; }
     setSceneApprovalFingerprint(createSceneFingerprint({ scenario, scriptDraft, scenes }));
-    setScriptBreakdownStatus(`Confirmed ${scenes.length} scene${scenes.length === 1 ? "" : "s"}. AI shot planning can now use this reviewed scene order.`);
+    setScriptBreakdownStatus(`Confirmed ${scenes.length} scenes after suitability review. AI shot planning can now use this reviewed scene order.`);
   }
   async function breakScriptIntoScenes(sourceText = scriptDraft) {
     const source = String(sourceText || "").trim();
@@ -1043,12 +1063,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.10.0</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.11.0</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.10.0</div>
+        <div className="sidebar-bottom">Production Studio · v2.11.0</div>
       </aside>
 
       <main className="main">
@@ -1103,7 +1123,17 @@ export default function App() {
                 {scriptBreakdown?.length > 0 && <div className="script-breakdown-preview"><div className="script-breakdown-preview-head"><b>Proposed scene breakdown · {scriptBreakdown.length} scenes</b><div><button className="toolbar-btn" onClick={applyScriptBreakdown}><Check size={13}/> Apply to film timeline</button><button className="toolbar-btn" onClick={()=>setScriptBreakdown(null)}>Discard</button></div></div>{scriptBreakdown.map((scene,index)=><article className="script-scene-preview" key={`${index}-${scene.title}`}><b>{String(index+1).padStart(2,"0")} · {scene.title}</b><small>{scene.location || "Location unspecified"} · {scene.time || "Time unspecified"} · {scene.duration || 8}s</small><p>{scene.description}</p>{scene.transition && <small>Transition: {scene.transition}</small>}</article>)}</div>}
               </div>
               <div className="scene-toolbar"><div><b>{scenes.length} scene{scenes.length === 1 ? "" : "s"}</b><small>Film order · cumulative duration {scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0)} seconds</small></div><button className="director-button" onClick={addScene}><Plus size={15}/> Add scene</button></div>
-              <div className={`workflow-gate ${sceneBreakdownConfirmed ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{sceneBreakdownConfirmed ? "Scene breakdown confirmed" : "Scene review required before shot planning"}</b><p>{sceneBreakdownConfirmed ? "The current source text and scene list are confirmed. Editing either will require confirmation again." : "Review the source text and every scene. Apply an analyzed screenplay breakdown or edit the scene list manually, then confirm it."}</p><small>AI shot planning receives this exact scene list and must preserve its order.</small></div><div className="workflow-gate-actions">{sceneBreakdownConfirmed ? <button className="toolbar-btn" onClick={() => { setSceneApprovalFingerprint(""); setApprovedShotFingerprint(""); setWorkflowStatus("Shot approval cleared because scene review was reopened."); setScriptBreakdownStatus("Scene breakdown confirmation withdrawn. Confirm again before shot planning and re-approve the shot sequence."); }}>Reopen scene review</button> : <button className="director-button" onClick={confirmSceneBreakdown}><Check size={15}/> Confirm scene breakdown</button>}</div></div>
+              <div className="scene-suitability-panel">
+                <div className="scene-suitability-head"><div><b><WandSparkles size={15}/> AI Scene Suitability Audit</b><p>Check whether the scene list faithfully covers the scenario before you confirm it.</p></div><button className="director-button" onClick={analyzeSceneSuitability} disabled={sceneSuitabilityBusy || !localStatus.ok || !scenario.trim() || !scenes.length}><WandSparkles size={14}/>{sceneSuitabilityBusy ? "Analyzing scene suitability…" : "Analyze scene suitability"}</button></div>
+                {sceneSuitabilityStatus && <p className="director-status">{sceneSuitabilityStatus}</p>}
+                {sceneSuitabilityAudit && <div className="scene-audit-report">
+                  <div className={`scene-audit-summary status-${sceneSuitabilityAudit.overallStatus}`}><b>{String(sceneSuitabilityAudit.overallStatus || "review").toUpperCase()} · {sceneSuitabilityAudit.scenarioCoverage || "partial"} scenario coverage</b><p>{sceneSuitabilityAudit.summary}</p><small>Chronology: {sceneSuitabilityAudit.chronology || "uncertain"} · {sceneSuitabilityAudit.findings.length} finding(s){sceneAuditIsCurrent ? " · matches current scene data" : " · STALE: rerun after edits"}</small></div>
+                  {sceneSuitabilityAudit.findings.map((finding,index)=><article className={`scene-audit-finding severity-${finding.severity}`} key={`${index}-${finding.title}`}><b>{finding.severity.toUpperCase()} · {finding.title}</b><p>{finding.evidence}</p><small>Suggested correction: {finding.recommendation}{finding.sceneOrders?.length ? ` (Scenes ${finding.sceneOrders.join(", ")})` : ""}</small></article>)}
+                  <div className="scene-audit-reviews">{sceneSuitabilityAudit.sceneReviews.map(review=><article className="scene-audit-review" key={review.order}><b>Scene {review.order} · {review.title} · {review.status.toUpperCase()}</b><p>{review.coverage}</p>{review.missingBeats.length>0 && <small>Missing: {review.missingBeats.join("; ")}</small>}{review.unsupportedAdditions.length>0 && <small>Unsupported additions: {review.unsupportedAdditions.join("; ")}</small>}{review.continuityConcerns.length>0 && <small>Continuity: {review.continuityConcerns.join("; ")}</small>}</article>)}</div>
+                  {sceneAuditHasBlockers && <p className="scene-audit-blocked">Confirmation is blocked until the high-severity issues are corrected and this audit is rerun.</p>}
+                </div>}
+              </div>
+              <div className={`workflow-gate ${sceneBreakdownConfirmed ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{sceneBreakdownConfirmed ? "Scene breakdown confirmed" : "Scene review required before shot planning"}</b><p>{sceneBreakdownConfirmed ? "The current source text and scene list are confirmed. Editing either will require confirmation again." : "Run the AI Scene Suitability Audit on the current scenario and scene list. Correct major issues, rerun the audit after edits, then confirm."}</p><small>AI shot planning receives this exact scene list and must preserve its order.</small></div><div className="workflow-gate-actions">{sceneBreakdownConfirmed ? <button className="toolbar-btn" onClick={() => { setSceneApprovalFingerprint(""); setApprovedShotFingerprint(""); setWorkflowStatus("Shot approval cleared because scene review was reopened."); setScriptBreakdownStatus("Scene breakdown confirmation withdrawn. Confirm again before shot planning and re-approve the shot sequence."); }}>Reopen scene review</button> : <button className="director-button" onClick={confirmSceneBreakdown} disabled={!sceneAuditIsCurrent || !isSceneAuditEligible({ audit: sceneSuitabilityAudit, currentFingerprint: currentSceneAuditFingerprint })}><Check size={15}/> Confirm reviewed scenes</button>}</div></div>
               <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => { setActiveSceneId(scene.id); setSceneRepairPreview(null); }}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
               {activeScene && <div className="scene-editor">
                 <div className="scene-editor-head"><h3>Scene {scenes.findIndex(scene => scene.id === activeScene.id) + 1} details</h3><button className="remove-link" onClick={() => removeScene(activeScene.id)}><Trash2 size={13}/> Remove scene</button></div>

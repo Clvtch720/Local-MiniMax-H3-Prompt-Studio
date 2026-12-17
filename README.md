@@ -1,4 +1,11 @@
-# MiniMax H3 Prompt Studio — v2.10.0
+## v2.11.0 — AI Scene Suitability Audit
+
+- Adds a local Ollama audit that compares every proposed scene against the scenario and optional screenplay source.
+- Reviews scenario coverage, missing story beats, unsupported additions, chronology, duplication, scene boundaries, and adjacent-scene continuity.
+- Produces a scene-by-scene review plus actionable findings with severity and scene references.
+- Scene confirmation now requires a completed audit for the exact current scenario and scene list. Editing the scenario or scenes makes the audit stale and requires a rerun.
+- High/critical findings or a failed overall audit block confirmation; users must correct the breakdown and rerun the audit. Human confirmation remains explicit.
+- AI audit output is advisory analysis, not proof of story correctness; review findings against the source.
 
 
 ## v2.9.9 scoring and repair behavior
