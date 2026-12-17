@@ -1,4 +1,11 @@
-## v2.10.0 — Automatic scenario-to-scenes division
+# Changelog
+
+## v2.11.0
+- Added AI Scene Suitability Audit for source-to-scene coverage, omissions, unsupported additions, chronology, duplication, and continuity.
+- Added scene-by-scene review and severity-ranked findings.
+- Scene confirmation now requires a fresh audit matching the exact current scenario and scene list; high/critical issues block confirmation.
+
+v2.10.0 — Automatic scenario-to-scenes division
 - Adds a direct **Automatically divide scenario into scenes** action beneath the main Scenario editor.
 - Sends the current scenario text to the existing local Ollama screenplay breakdown endpoint; users no longer need to copy it into the separate screenplay importer first.
 - Reuses the editable scene preview and explicit Apply to film timeline step; existing scenes are not overwritten until the user applies the proposal.

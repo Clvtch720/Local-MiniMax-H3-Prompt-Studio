@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createSceneFingerprint, isSceneBreakdownConfirmed, createShotFingerprint,
+  createSceneFingerprint, isSceneBreakdownConfirmed, isSceneAuditEligible, createShotFingerprint,
   validateShotSequence, isShotSequenceLocked, canUseProductionHandoff
 } from '../src/workflow-gates.js';
 
@@ -59,4 +59,15 @@ test('timeline handoff is blocked until locked; explicitly non-timeline output r
   assert.equal(canUseProductionHandoff({ timelineEnabled: true, shotLocked: false }), false);
   assert.equal(canUseProductionHandoff({ timelineEnabled: true, shotLocked: true }), true);
   assert.equal(canUseProductionHandoff({ timelineEnabled: false, shotLocked: false }), true);
+});
+
+
+test('scene confirmation requires a fresh suitability audit without high-severity blockers', () => {
+  const fingerprint = createSceneFingerprint({ scenario: 'Story', scriptDraft: '', scenes });
+  const clean = { fingerprint, overallStatus: 'pass', findings: [] };
+  assert.equal(isSceneAuditEligible({ audit: clean, currentFingerprint: fingerprint }), true);
+  assert.equal(isSceneAuditEligible({ audit: clean, currentFingerprint: 'changed' }), false);
+  assert.equal(isSceneAuditEligible({ audit: { ...clean, overallStatus: 'fail' }, currentFingerprint: fingerprint }), false);
+  assert.equal(isSceneAuditEligible({ audit: { ...clean, findings: [{ severity: 'high' }] }, currentFingerprint: fingerprint }), false);
+  assert.equal(isSceneAuditEligible({ audit: { ...clean, findings: [{ severity: 'medium' }] }, currentFingerprint: fingerprint }), true);
 });

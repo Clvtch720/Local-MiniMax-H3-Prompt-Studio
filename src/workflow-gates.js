@@ -54,3 +54,9 @@ export function isShotSequenceLocked({ timeline = [], sceneConfirmed = false, ap
 export function canUseProductionHandoff({ timelineEnabled = true, shotLocked = false } = {}) {
   return !timelineEnabled || !!shotLocked;
 }
+
+export function isSceneAuditEligible({ audit = null, currentFingerprint = "" } = {}) {
+  if (!audit || !currentFingerprint || audit.fingerprint !== currentFingerprint) return false;
+  if (audit.overallStatus === "fail") return false;
+  return !(Array.isArray(audit.findings) && audit.findings.some((finding) => finding.severity === "critical" || finding.severity === "high"));
+}
