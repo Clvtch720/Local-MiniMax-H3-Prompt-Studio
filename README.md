@@ -1,4 +1,4 @@
-# MiniMax H3 Prompt Studio — v2.9.5
+# MiniMax H3 Prompt Studio — v2.10.0
 
 
 ## v2.9.9 scoring and repair behavior
@@ -44,7 +44,7 @@ A local-first pre-production, continuity-review, and MiniMax H3 prompt-authoring
 MiniMax H3 Prompt Studio is a pre-production planning and prompt-authoring tool. Its existing capabilities include:
 
 - Multi-scene film planning and an editable shared Story Bible.
-- Script-to-scene breakdown using local Ollama.
+- Script-to-scene breakdown using local Ollama, including one-click division directly from the main Scenario field.
 - Character, wardrobe, prop, location, spatial, and scene continuity records.
 - Shot timeline, camera coverage, screen direction, blocking, eyelines, and storyboard reference assignments.
 - Local AI prompt optimization, scene repair proposals, iterative plan revision, and continuity audits.

@@ -377,18 +377,20 @@ export default function App() {
     setSceneApprovalFingerprint(createSceneFingerprint({ scenario, scriptDraft, scenes }));
     setScriptBreakdownStatus(`Confirmed ${scenes.length} scene${scenes.length === 1 ? "" : "s"}. AI shot planning can now use this reviewed scene order.`);
   }
-  async function breakScriptIntoScenes() {
-    if (!scriptDraft.trim()) { setScriptBreakdownStatus("Paste a script or story outline first."); return; }
-    setScriptBreakdownBusy(true); setScriptBreakdownStatus("Analyzing script with local Ollama…"); setScriptBreakdown(null);
+  async function breakScriptIntoScenes(sourceText = scriptDraft) {
+    const source = String(sourceText || "").trim();
+    if (!source) { setScriptBreakdownStatus("Enter a scenario, screenplay, or story outline first."); return; }
+    setScriptDraft(source);
+    setScriptBreakdownBusy(true); setScriptBreakdownStatus("Analyzing the story and identifying scene boundaries with local Ollama…"); setScriptBreakdown(null);
     try {
       const response = await fetch("/api/breakdown-script", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ script: scriptDraft, model })
+        body: JSON.stringify({ script: source, model })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Script breakdown failed.");
       setScriptBreakdown(data.scenes || []);
-      setScriptBreakdownStatus(`Drafted ${data.scenes?.length || 0} scenes. Review the breakdown before applying it.`);
+      setScriptBreakdownStatus(`Identified ${data.scenes?.length || 0} scenes. Review the breakdown before applying it.`);
     } catch (error) { setScriptBreakdownStatus(error.message || "Could not break down the script."); }
     finally { setScriptBreakdownBusy(false); }
   }
@@ -1041,12 +1043,12 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.9.8</small></div></div>
+        <div className="brand"><div className="brand-mark"><Clapperboard size={19}/></div><div><b>Prompt Studio</b><small>MINIMAX H3 WORKFLOW · v2.10.0</small></div></div>
         <div className="side-label">WORKSPACE</div>
         <div className="nav-item active"><WandSparkles size={17}/> Prompt builder</div>
         <div className="nav-item"><Film size={17}/> Prompt history <span className="soon">{promptHistory.length}</span></div>
         <div className="side-note"><Sparkles size={16}/><p>Turn a scene idea and visual references into a structured video prompt.</p></div>
-        <div className="sidebar-bottom">Production Studio · v2.9.8</div>
+        <div className="sidebar-bottom">Production Studio · v2.10.0</div>
       </aside>
 
       <main className="main">
@@ -1059,6 +1061,7 @@ export default function App() {
               <label className="field template-picker"><span>Quick scene template</span><select value={templateChoice} onChange={(e) => { const v=e.target.value; setTemplateChoice(v); const templates={ establishing:{scenario:"Create an opening establishing shot that clearly introduces the location, spatial layout, time of day, atmosphere, and positions of all visible characters. Do not introduce unrequested events.",styleOpening:"Cinematic establishing shot, clear spatial geography, controlled camera movement, natural atmospheric detail."}, dialogue:{scenario:"Create a restrained dialogue scene between the named characters. Preserve their screen positions, eyelines, speaking turns, and exact user-provided dialogue. Do not invent lines.",styleOpening:"Cinematic dialogue coverage, natural performances, consistent eyelines, controlled shot-reverse-shot continuity."}, entrance:{scenario:"Show the specified character entering the established environment, moving along a clearly defined path while other characters react naturally without changing their positions.",styleOpening:"Cinematic character entrance, deliberate blocking, clear screen direction, consistent environment and identity."}, action:{scenario:"Create a physically believable action sequence with clear cause and effect, readable character positions, continuous prop ownership, and no unrequested choreography.",styleOpening:"Grounded cinematic action, readable spatial geography, physically plausible movement, coherent continuity."}, reaction:{scenario:"Show the specified characters reacting to the described event through restrained facial expressions, gaze shifts, and body language. Preserve seating and spatial positions.",styleOpening:"Cinematic reaction coverage, subtle performances, precise eyelines, natural facial expressions."}}; if(templates[v]){setScenario(templates[v].scenario);setStyleOpening(templates[v].styleOpening);} }}><option value="custom">Custom scenario</option><option value="establishing">Establishing shot</option><option value="dialogue">Dialogue scene</option><option value="entrance">Character entrance</option><option value="action">Action sequence</option><option value="reaction">Reaction shot</option></select></label>
               <textarea className="scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="Describe the scene, characters, actions, and what should happen..."/>
               <div className="field-foot"><span>Be specific about who does what, where, and in what order.</span><span>{scenario.length} characters</span></div>
+              <div className="script-breakdown-actions scenario-split-actions"><button className="director-button" onClick={() => breakScriptIntoScenes(scenario)} disabled={scriptBreakdownBusy || !localStatus.ok || !scenario.trim()}><WandSparkles size={15}/>{scriptBreakdownBusy ? "Dividing scenario into scenes…" : "Automatically divide scenario into scenes"}</button><span>Local Ollama identifies meaningful scene changes. Review the proposed scenes before applying them.</span></div>
               <div className="ai-director-box"><div><b><Sparkles size={15}/> One-Click AI Director</b><p>Analyze your scenario and uploaded images, then automatically fill the production settings, cast, props, geography, shot timeline, camera coverage, continuity and audio.</p></div><button className="director-button" onClick={runAIDirector} disabled={directing || generating || !localStatus.ok || !sceneBreakdownConfirmed}><WandSparkles size={16}/>{directing ? "Building project locally…" : "Auto-build shot plan from confirmed scenes"}</button>{directorStatus && <p className="director-status">{directorStatus}</p>}</div>
             </div>
 

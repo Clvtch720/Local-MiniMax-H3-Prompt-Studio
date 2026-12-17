@@ -1,3 +1,10 @@
+## v2.10.0 — Automatic scenario-to-scenes division
+- Adds a direct **Automatically divide scenario into scenes** action beneath the main Scenario editor.
+- Sends the current scenario text to the existing local Ollama screenplay breakdown endpoint; users no longer need to copy it into the separate screenplay importer first.
+- Reuses the editable scene preview and explicit Apply to film timeline step; existing scenes are not overwritten until the user applies the proposal.
+- Keeps the existing scene-confirmation gate: applying or editing the scene list requires review and confirmation again before shot planning.
+- Preserves the original scenario text and uses the same source-faithful scene extraction rules and 30,000-character limit.
+
 # Changelog
 
 ## v2.9.9 — Deterministic scoring and non-regressive repair
