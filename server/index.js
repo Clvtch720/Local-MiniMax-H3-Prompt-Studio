@@ -1,5 +1,6 @@
 import { buildPromptContinuityContext } from "../src/prompt-continuity.js";
 import { calculateReadinessScore } from "../src/readiness-score.js";
+import { scoreSceneDivision } from "../src/scene-division-score.js";
 import express from "express";
 
 const app = express();
@@ -141,6 +142,82 @@ Rules:
     res.json({ scenes, model: selectedModel, provider: "ollama" });
   } catch (error) {
     const message = error.message || "Local script breakdown failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
+
+function normalizeSceneCandidates(items) {
+  if (!Array.isArray(items) || !items.length || items.length > 30) throw new Error("Provide between 1 and 30 scenes.");
+  return items.map((scene, index) => ({
+    title: String(scene.title || `Scene ${index + 1}`).slice(0, 160),
+    description: String(scene.description || "").slice(0, 5000),
+    location: String(scene.location || "Unspecified").slice(0, 240),
+    time: String(scene.time || "Unspecified").slice(0, 120),
+    duration: Math.min(90, Math.max(5, Math.round(Number(scene.duration) || 8))),
+    costumes: String(scene.costumes || "Preserve established character identities and wardrobe; no change specified.").slice(0, 1200),
+    props: String(scene.props || "Preserve established prop ownership and physical state; no change specified.").slice(0, 1200),
+    transition: String(scene.transition || "Cut; preserve chronological continuity.").slice(0, 600)
+  }));
+}
+
+
+
+async function auditSceneDivision({ source, scriptText = "", scenes, model }) {
+  const compactScenes = scenes.map((scene, index) => ({ order: index + 1, ...scene }));
+  const system = `You are a strict screenplay script supervisor. Audit whether these scenes faithfully divide the supplied source. Return ONLY JSON: {"overallStatus":"pass|review|fail","summary":"...","scenarioCoverage":"complete|partial|poor","chronology":"consistent|uncertain|inconsistent","sceneReviews":[{"order":1,"title":"...","status":"pass|review|fail","coverage":"...","missingBeats":[],"unsupportedAdditions":[],"continuityConcerns":[]}],"findings":[{"severity":"critical|high|medium|low","category":"coverage|invention|chronology|duplication|continuity|structure","title":"...","evidence":"...","recommendation":"...","sceneOrders":[1]}]}. Compare every important source event against the ordered scene list. Flag omissions, invented facts, chronology errors, duplicated or wrongly split/merged scenes, vague filmability and continuity contradictions. Do not invent evidence. Every scene must have one review. Be strict; pass only if source coverage is complete, chronology consistent, and no material issues remain. Treat unspecified source facts as unknown, not as permission to invent. If the source is an outline, judge at outline level.`;
+  const raw = await ollamaChat({ model, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify({ source, screenplay: String(scriptText).slice(0, 30000), scenes: compactScenes }) }], options: { temperature: 0.1 }, keep_alive: "5m", format: "json" });
+  let parsed;
+  try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+  catch { throw new Error("Ollama returned invalid scene-audit JSON."); }
+  if (!Array.isArray(parsed.sceneReviews) || parsed.sceneReviews.length !== scenes.length || !Array.isArray(parsed.findings)) throw new Error("Ollama returned an incomplete scene audit.");
+  const allowed = new Set(["critical", "high", "medium", "low"]);
+  const findings = parsed.findings.slice(0, 50).map(f => ({ severity: allowed.has(f.severity) ? f.severity : "medium", category: String(f.category || "structure"), title: String(f.title || "Scene issue").slice(0, 180), evidence: String(f.evidence || "" ).slice(0, 800), recommendation: String(f.recommendation || "Review against the source.").slice(0, 800), sceneOrders: Array.isArray(f.sceneOrders) ? f.sceneOrders.filter(n => Number.isInteger(n) && n >= 1 && n <= scenes.length).slice(0, 10) : [] }));
+  return { overallStatus: ["pass", "review", "fail"].includes(parsed.overallStatus) ? parsed.overallStatus : "review", summary: String(parsed.summary || "Review the scene breakdown."), scenarioCoverage: ["complete", "partial", "poor"].includes(parsed.scenarioCoverage) ? parsed.scenarioCoverage : "partial", chronology: ["consistent", "uncertain", "inconsistent"].includes(parsed.chronology) ? parsed.chronology : "uncertain", sceneReviews: parsed.sceneReviews.map((r, i) => ({ order: i + 1, title: String(r.title || scenes[i].title), status: ["pass", "review", "fail"].includes(r.status) ? r.status : "review", coverage: String(r.coverage || "No explanation returned."), missingBeats: Array.isArray(r.missingBeats) ? r.missingBeats.slice(0, 12).map(String) : [], unsupportedAdditions: Array.isArray(r.unsupportedAdditions) ? r.unsupportedAdditions.slice(0, 12).map(String) : [], continuityConcerns: Array.isArray(r.continuityConcerns) ? r.continuityConcerns.slice(0, 12).map(String) : [] })), findings };
+}
+
+app.post("/api/optimize-scene-division", async (req, res) => {
+  const { source, scriptText = "", scenes: proposedScenes = [], model } = req.body || {};
+  const sourceText = String(source || "").trim();
+  if (!sourceText) return res.status(400).json({ error: "Provide the original scenario or screenplay." });
+  if (sourceText.length > 30000) return res.status(413).json({ error: "Source is too long; split it into episodes." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  let bestScenes;
+  try { bestScenes = normalizeSceneCandidates(proposedScenes); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  if (bestScenes.some(scene => !scene.title.trim() || !scene.description.trim())) return res.status(400).json({ error: "Every proposed scene needs a title and description." });
+  const history = [];
+  const seen = new Set();
+  try {
+    let audit = await auditSceneDivision({ source: sourceText, scriptText, scenes: bestScenes, model: selectedModel });
+    let bestScore = scoreSceneDivision(audit);
+    history.push({ cycle: 0, label: "Initial analysis", score: bestScore, findings: audit.findings.length, summary: audit.summary });
+    seen.add(JSON.stringify(bestScenes));
+    for (let cycle = 1; cycle <= 8 && bestScore < 100; cycle++) {
+      const repairSystem = `You are a conservative screenplay scene-breakdown editor. Improve the proposed scene list against the authoritative source and audit findings. Return ONLY JSON {"scenes":[{"title":"...","description":"...","location":"...","time":"...","duration":8,"costumes":"...","props":"...","transition":"..."}]}. Preserve every source event, order, named character and established fact. Fix only the cited omissions, unsupported additions, chronology, boundaries or clarity problems. Do not add plot material. Keep between 1 and 30 scenes. Do not merge distinct locations/times or split continuous action without reason. Keep unknown location/time as Unspecified.`;
+      const repairRaw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: repairSystem }, { role: "user", content: JSON.stringify({ source: sourceText, screenplay: String(scriptText).slice(0, 30000), currentScenes: bestScenes, audit }) }], options: { temperature: 0.15 }, keep_alive: "5m", format: "json" });
+      let repaired;
+      try { repaired = JSON.parse(repairRaw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+      catch { history.push({ cycle, label: "Repair rejected", score: bestScore, findings: audit.findings.length, summary: "Invalid repair JSON; retained best version." }); break; }
+      let candidate;
+      try { candidate = normalizeSceneCandidates(repaired.scenes); }
+      catch { history.push({ cycle, label: "Repair rejected", score: bestScore, findings: audit.findings.length, summary: "Invalid scene structure; retained best version." }); break; }
+      const fingerprint = JSON.stringify(candidate);
+      if (seen.has(fingerprint)) { history.push({ cycle, label: "Stopped", score: bestScore, findings: audit.findings.length, summary: "Repeated scene version; retained best version." }); break; }
+      seen.add(fingerprint);
+      const candidateAudit = await auditSceneDivision({ source: sourceText, scriptText, scenes: candidate, model: selectedModel });
+      const candidateScore = scoreSceneDivision(candidateAudit);
+      if (candidateScore > bestScore) {
+        bestScenes = candidate; audit = candidateAudit; bestScore = candidateScore;
+        history.push({ cycle, label: "Improved version kept", score: bestScore, findings: audit.findings.length, summary: audit.summary });
+      } else {
+        history.push({ cycle, label: "No improvement · previous best restored", score: bestScore, candidateScore, findings: candidateAudit.findings.length, summary: "The proposed repair did not improve the score. Previous best version retained." });
+        break;
+      }
+    }
+    res.json({ scenes: bestScenes, score: bestScore, audit, history, reached100: bestScore === 100, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Scene division optimization failed.";
     res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
   }
 });
