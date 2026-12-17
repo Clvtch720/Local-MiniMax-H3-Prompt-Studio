@@ -24,9 +24,11 @@ test('scene division optimizer is bounded, retains only strictly better versions
   const server = readFileSync(new URL('../server/index.js', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(server, /\/api\/optimize-scene-division/);
-  assert.match(server, /cycle <= 8/);
+  assert.match(server, /cycle <= 20/);
   assert.match(server, /candidateScore > bestScore/);
-  assert.match(server, /Previous best version retained/);
+  assert.match(server, /Candidate was not retained/);
+  assert.match(server, /authoritativeOriginalScenario/);
+  assert.match(server, /priorRejectedCandidateAudit/);
   assert.match(server, /reached100: bestScore === 100/);
   assert.match(app, /Analyze & improve score to 100/);
   assert.match(app, /sceneDivisionOptimization\.history/);
