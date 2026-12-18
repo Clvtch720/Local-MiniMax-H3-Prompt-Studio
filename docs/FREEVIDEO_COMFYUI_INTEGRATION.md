@@ -55,3 +55,9 @@ The connector accepts loopback hosts only (`127.0.0.1`, `localhost`, `::1`) and 
 - **FreeVideoGenerate not detected:** confirm the workflow contains the native FreeVideo Generate & Preview node and export a fresh API workflow.
 - **Node validation error:** reopen the workflow in FreeVideo, confirm all custom nodes and models load, then export a fresh API workflow.
 - **No output after completion:** inspect the ComfyUI queue/history and ensure the workflow output node is configured to save a video.
+
+
+## Project continuity checkpoints (v2.26.0)
+The Prompt Studio can capture a checkpoint from a loaded API-format workflow and its detected `FreeVideoGenerate` node. A checkpoint stores the generation node inputs except `text`, plus character/prop maps, Story Bible, approved master prompt, and reference metadata. Comparing a checkpoint with the current workflow reports changed generation settings; prompt text is deliberately excluded because each corrected segment needs a different prompt.
+
+Continuity packs are portable JSON records, not runnable workflows. They do not embed reference image bytes or generated videos. Use the full project JSON export when image assets must travel with the project.

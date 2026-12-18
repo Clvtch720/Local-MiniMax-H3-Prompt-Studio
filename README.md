@@ -456,3 +456,7 @@ The correction planner can now submit an individual segment prompt to a local Fr
 ## FreeVideo integration
 
 The local connector detects FreeVideo's `FreeVideoGenerate.text` input from API-format workflow JSON and preserves the other saved generation settings and references. See `docs/FREEVIDEO_COMFYUI_INTEGRATION.md`.
+
+
+### v2.26.0 — FreeVideo project continuity manager
+Save reusable continuity checkpoints for a production: character and prop maps, Story Bible facts, approved master prompt, reference-image metadata, and FreeVideo generation settings. Compare a loaded API workflow against a checkpoint to detect setting drift while allowing segment prompts to change. Export/import continuity-pack JSON. Reference image binaries remain in the full project export, not in the lightweight continuity pack.
