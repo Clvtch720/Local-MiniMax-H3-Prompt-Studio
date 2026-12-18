@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { createSceneFingerprint, isSceneBreakdownConfirmed, isSceneAuditEligible, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
 import { buildPromptContinuityContext } from "./prompt-continuity.js";
+import { inspectFreeVideoWorkflow } from "./freevideo-integration.js";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
   ChevronDown, Clapperboard, Users, Building2, Package, Camera,
@@ -272,6 +273,16 @@ export default function App() {
   const [videoCorrectionPlan, setVideoCorrectionPlan] = useState(null);
   const [videoCorrectionBusy, setVideoCorrectionBusy] = useState(false);
   const [videoCorrectionStatus, setVideoCorrectionStatus] = useState("");
+  const [freeVideoUrl, setFreeVideoUrl] = useState("http://127.0.0.1:8188");
+  const [freeVideoWorkflowText, setFreeVideoWorkflowText] = useState("");
+  const [freeVideoWorkflowInfo, setFreeVideoWorkflowInfo] = useState(null);
+  const [freeVideoNodeId, setFreeVideoNodeId] = useState("");
+  const [freeVideoInputName, setFreeVideoInputName] = useState("text");
+  const [freeVideoConnection, setFreeVideoConnection] = useState(null);
+  const [freeVideoStatus, setFreeVideoStatus] = useState("");
+  const [freeVideoBusy, setFreeVideoBusy] = useState(false);
+  const [freeVideoJobs, setFreeVideoJobs] = useState([]);
+  const [freeVideoBusySegment, setFreeVideoBusySegment] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [identityAuditing, setIdentityAuditing] = useState(false);
@@ -694,6 +705,70 @@ export default function App() {
     const text = videoCorrectionPlan.segments.map(segment => `SEGMENT ${segment.id} (${segment.startSeconds.toFixed(2)}s–${segment.endSeconds.toFixed(2)}s)\nISSUE: ${segment.issueSummary}\nREPLACEMENT PROMPT:\n${segment.replacementPrompt}\nCONTINUITY LOCKS:\n${segment.continuityLocks.map(item => `- ${item}`).join("\n")}`).join("\n\n---\n\n");
     navigator.clipboard.writeText(text);
     setVideoCorrectionStatus("All segment prompts copied. Paste each prompt into your external video generator and render only the indicated segment.");
+  }
+
+  async function loadFreeVideoWorkflowFile(file) {
+    if (!file) return;
+    try {
+      const value = await file.text();
+      const workflow = JSON.parse(value);
+      const info = inspectFreeVideoWorkflow(workflow);
+      setFreeVideoWorkflowText(value);
+      setFreeVideoWorkflowInfo(info);
+      setFreeVideoNodeId(info.nodeId);
+      setFreeVideoInputName(info.inputName);
+      setFreeVideoStatus(info.message);
+    } catch (error) {
+      setFreeVideoWorkflowText("");
+      setFreeVideoWorkflowInfo(null);
+      setFreeVideoStatus(error.message || "Could not inspect this workflow JSON.");
+    }
+  }
+
+  async function checkFreeVideoConnection() {
+    setFreeVideoBusy(true); setFreeVideoStatus("Checking local FreeVideo / ComfyUI connection…");
+    try {
+      const response = await fetch("/api/freevideo/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ baseUrl: freeVideoUrl }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not connect to FreeVideo.");
+      setFreeVideoConnection(data);
+      const gpu = data.system?.devices?.find(device => device.type === "cuda")?.name;
+      setFreeVideoStatus(`Connected to local ComfyUI${gpu ? ` · ${gpu}` : ""}. Queue status loaded.`);
+    } catch (error) { setFreeVideoConnection(null); setFreeVideoStatus(error.message); }
+    finally { setFreeVideoBusy(false); }
+  }
+
+  async function submitCorrectionToFreeVideo(segment) {
+    let workflow;
+    try { workflow = JSON.parse(freeVideoWorkflowText); }
+    catch { setFreeVideoStatus("The workflow JSON is not valid. Export an API-format workflow from ComfyUI and load it here."); return; }
+    try {
+      const info = inspectFreeVideoWorkflow(workflow);
+      if (!info.canSubmit) { setFreeVideoStatus(info.message); return; }
+      if (String(info.nodeId) !== String(freeVideoNodeId).trim() || info.inputName !== (freeVideoInputName.trim() || "text")) {
+        setFreeVideoStatus("The selected node mapping does not match the detected FreeVideoGenerate text input. Reload the workflow to restore its automatic mapping."); return;
+      }
+    } catch (error) { setFreeVideoStatus(error.message); return; }
+    if (!freeVideoNodeId.trim()) { setFreeVideoStatus("Load a valid FreeVideo API workflow first."); return; }
+    setFreeVideoBusySegment(segment.id); setFreeVideoStatus(`Submitting ${segment.id} to FreeVideo…`);
+    try {
+      const response = await fetch("/api/freevideo/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ baseUrl: freeVideoUrl, workflow, nodeId: freeVideoNodeId.trim(), inputName: freeVideoInputName.trim() || "text", promptText: segment.replacementPrompt }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "FreeVideo submission failed.");
+      setFreeVideoJobs(current => [{ ...data, segmentId: segment.id, statusLabel: "Queued", outputs: [] }, ...current.filter(job => job.promptId !== data.promptId)]);
+      setFreeVideoStatus(`${segment.id} submitted successfully · Job ${data.promptId}. Monitor its status below.`);
+    } catch (error) { setFreeVideoStatus(error.message); }
+    finally { setFreeVideoBusySegment(""); }
+  }
+
+  async function refreshFreeVideoJob(job) {
+    try {
+      const response = await fetch("/api/freevideo/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ baseUrl: freeVideoUrl, promptId: job.promptId }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not refresh job status.");
+      setFreeVideoJobs(current => current.map(item => item.promptId === job.promptId ? { ...item, completed: data.completed, pending: data.pending, outputs: data.outputs, statusLabel: data.completed ? "Completed" : data.pending ? "Running / queued" : "Waiting for history" } : item));
+      setFreeVideoStatus(data.completed ? `${job.segmentId} finished. Review the output file before using it.` : data.pending ? `${job.segmentId} is still running or queued.` : `${job.segmentId} has no completed output yet.`);
+    } catch (error) { setFreeVideoStatus(error.message); }
   }
 
   async function runVisualIdentityAudit() {
@@ -1427,11 +1502,28 @@ export default function App() {
                           <label className="field"><span>Replacement prompt · editable</span><textarea value={segment.replacementPrompt} onChange={event => updateVideoCorrectionPrompt(segment.id, event.target.value)}/></label>
                           {segment.continuityLocks.length > 0 && <div className="video-correction-locks"><b>Continuity locks</b><ul>{segment.continuityLocks.map((lock, index) => <li key={index}>{lock}</li>)}</ul></div>}
                           <button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(`Regenerate only ${segment.startSeconds.toFixed(2)}s–${segment.endSeconds.toFixed(2)}s. Preserve continuity with the approved master prompt.\n\n${segment.replacementPrompt}`)}><Copy size={13}/> Copy this segment prompt</button>
+                          <button className="director-button" onClick={() => submitCorrectionToFreeVideo(segment)} disabled={Boolean(freeVideoBusySegment)}><Film size={13}/>{freeVideoBusySegment === segment.id ? "Submitting to H3…" : "Generate this correction with FreeVideo"}</button>
                         </article>)}
                         {videoCorrectionPlan.manualReview.length > 0 && <div className="one-shot-limitations"><b>Manual review required (no reliable timestamp)</b><ul>{videoCorrectionPlan.manualReview.map(item => <li key={item.findingId}>Finding {item.findingId}: {item.reason} {item.suggestedAction}</li>)}</ul></div>}
                         {videoCorrectionPlan.globalNotes.length > 0 && <div className="video-correction-locks"><b>Global continuity notes</b><ul>{videoCorrectionPlan.globalNotes.map((note, index) => <li key={index}>{note}</li>)}</ul></div>}
                         <button className="director-button" onClick={copyAllVideoCorrections}><Copy size={14}/> Copy all correction prompts</button>
-                        <p className="video-output-disclaimer">Workflow boundary: prompts are proposals for an external video generator. You must render the corrected segment there, replace it in your editor, and run a fresh output audit. Full-scene regeneration may still be necessary if the generator cannot preserve exact time ranges.</p>
+                        <div className="freevideo-connector">
+                          <div className="video-output-heading"><Film size={16}/><div><b>FreeVideo · MiniMax H3 local generation</b><small>Submit an individual correction segment through your local ComfyUI API.</small></div></div>
+                          <div className="freevideo-connector-grid">
+                            <label className="field"><span>Local ComfyUI URL</span><input value={freeVideoUrl} onChange={event => setFreeVideoUrl(event.target.value)} placeholder="http://127.0.0.1:8188" /></label>
+                            <label className="field"><span>Prompt node ID</span><input value={freeVideoNodeId} onChange={event => setFreeVideoNodeId(event.target.value)} placeholder="e.g. 12" /></label>
+                            <label className="field"><span>Prompt input name</span><input value={freeVideoInputName} onChange={event => setFreeVideoInputName(event.target.value)} placeholder="text" /></label>
+                          </div>
+                          <label className="video-file-picker"><Upload size={14}/><span>{freeVideoWorkflowText ? "FreeVideo workflow loaded — choose another JSON to replace" : "Load FreeVideo workflow JSON"}</span><input type="file" accept="application/json,.json" onChange={event => loadFreeVideoWorkflowFile(event.target.files?.[0])} /></label>
+                          {freeVideoWorkflowInfo && <small className={`freevideo-workflow-loaded ${freeVideoWorkflowInfo.canSubmit ? "" : "workflow-warning"}`}>{freeVideoWorkflowInfo.message} {freeVideoWorkflowInfo.canSubmit ? "API format · ready for submission" : "Visual format · API export required"}</small>}
+                          {freeVideoWorkflowText && <small className="freevideo-workflow-loaded">API workflow loaded · {Math.round(freeVideoWorkflowText.length / 1024)} KB</small>}
+                          <div className="video-output-actions"><button className="director-button" onClick={checkFreeVideoConnection} disabled={freeVideoBusy}><RefreshCw size={14}/>{freeVideoBusy ? "Checking…" : "Check FreeVideo connection"}</button><span>{freeVideoConnection ? "Local ComfyUI API reachable" : "Not connected yet"}</span></div>
+                          {freeVideoStatus && <p className="director-status">{freeVideoStatus}</p>}
+                          {freeVideoConnection && <small className="freevideo-workflow-loaded">Connection OK · {freeVideoConnection.queue?.queue_running?.length || 0} running · {freeVideoConnection.queue?.queue_pending?.length || 0} queued</small>}
+                          {freeVideoJobs.length > 0 && <div className="freevideo-jobs"><b>Submitted H3 jobs</b>{freeVideoJobs.map(job => <div className="freevideo-job" key={job.promptId}><span><strong>{job.segmentId}</strong><small>{job.statusLabel} · {job.promptId}</small></span><button className="toolbar-btn" onClick={() => refreshFreeVideoJob(job)}>Refresh status</button>{job.outputs?.map((output, index) => <a key={`${output.filename}-${index}`} href={output.url} target="_blank" rel="noreferrer">Open {output.kind} output · {output.filename}</a>)}</div>)}</div>}
+                          <p className="video-output-disclaimer">FreeVideo-specific mapping: the connector detects the FreeVideoGenerate node and its text input automatically. Load the API-format workflow export; the regular visual workflow JSON is recognized for inspection but cannot be submitted. Each job replaces only FreeVideoGenerate.text; width, height, duration, seed, first/last frames, references, LoRAs, media inputs and other workflow settings are kept from your saved workflow. The connector accepts localhost only and does not send workflow data to a cloud service.</p>
+                        </div>
+                        <p className="video-output-disclaimer">Workflow boundary: FreeVideo renders the submitted workflow, but the app does not trim or splice the result into the original timeline. Inspect each output, edit it into your timeline, and run a fresh output audit. The generated clip may need manual trimming to match the correction time range.</p>
                       </div>}
                     </div>}
                     <details className="one-shot-history"><summary>Sampled frame timestamps ({videoOutputAudit.sampledFrames.length})</summary><p>{videoOutputAudit.sampledFrames.map(item => `${item.frame}: ${item.timestamp_seconds.toFixed(1)}s`).join(" · ")}</p></details>

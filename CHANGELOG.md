@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.25.0 — Native FreeVideo workflow detection
+- Updated the connector to recognize FreeVideo's native `FreeVideoGenerate` node and its `text` input rather than asking users to guess a generic prompt node.
+- Detects the node in both visual workflow JSON (`nodes[]`) and API-format workflow JSON (node map).
+- Visual workflow exports are identified for inspection but explicitly blocked from queue submission; API-format export is required by ComfyUI's `/prompt` endpoint.
+- Automatically fills the FreeVideo node ID and `text` input mapping when an API workflow is loaded.
+- Server validates the FreeVideo node and refuses to modify unrelated nodes or inputs.
+- Adds regression tests proving width, height, duration, seed and media links are preserved while only `FreeVideoGenerate.text` changes.
+
 ## 2.23.0
 - Added AI video correction planning from verified output findings.
 - Groups timestamped defects into bounded segment-level regeneration windows and creates editable replacement prompts.
@@ -38,3 +46,11 @@
 - Normalize object and array source values into readable text before display and before calling the breakdown endpoint.
 - Add regression coverage for structured importer drafts.
 
+
+## 2.24.0 — FreeVideo / MiniMax H3 local integration
+- Added a local ComfyUI API connector for the FlashML-org FreeVideo MiniMax H3 plugin.
+- Added API-workflow JSON import and configurable prompt node ID/input key mapping.
+- Added local connection check, per-segment generation submission, ComfyUI job status refresh, and links to returned output files.
+- Connector only accepts loopback ComfyUI hosts and changes only the configured prompt input in the imported workflow.
+- Added integration setup, boundaries, and troubleshooting documentation in `docs/FREEVIDEO_COMFYUI_INTEGRATION.md`.
+- No direct cloud API integration, automatic timeline splice, or automatic segment duration enforcement is claimed.
