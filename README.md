@@ -444,7 +444,11 @@ The video is processed locally in the browser and frame images are sent to the c
 
 
 ## v2.23.0 — AI video correction planner
-After sampled-frame verification identifies visual findings, use **Create targeted correction prompts** to generate timestamped segment-level replacement prompts. Edit and copy each prompt (or copy all), regenerate only the indicated section in your external video generator, replace the clip in your editor, then upload the revised video and run a fresh audit. Findings without reliable timestamps are kept in a manual-review list. This release plans corrections; it does not connect to or operate an external video-rendering service.
+After sampled-frame verification identifies visual findings, use **Create targeted correction prompts** to generate timestamped segment-level replacement prompts. Edit and copy each prompt (or copy all), regenerate only the indicated section in your external video generator, replace the clip in your editor, then upload the revised video and run a fresh audit. Findings without reliable timestamps are kept in a manual-review list. In v2.24.0, the planner can also submit a correction prompt to a local FreeVideo / ComfyUI API workflow when you import a known-good API-format workflow.
 
 
-Current release: **v2.23.0**. See `CHANGELOG.md` and `docs/VIDEO_CORRECTION_PLANNER_STANDARD.md` for this release.
+Current release: **v2.24.0**. See `CHANGELOG.md` and `docs/VIDEO_CORRECTION_PLANNER_STANDARD.md` for this release.
+
+## FreeVideo / MiniMax H3 local generation (v2.24.0)
+
+The correction planner can now submit an individual segment prompt to a local FreeVideo installation through its ComfyUI API. Import a known-good ComfyUI API-format workflow, map its prompt text node and input key, check the local connection, then submit and monitor correction jobs. See [FreeVideo / ComfyUI integration](docs/FREEVIDEO_COMFYUI_INTEGRATION.md) for setup and limitations.

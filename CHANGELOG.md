@@ -38,3 +38,11 @@
 - Normalize object and array source values into readable text before display and before calling the breakdown endpoint.
 - Add regression coverage for structured importer drafts.
 
+
+## 2.24.0 — FreeVideo / MiniMax H3 local integration
+- Added a local ComfyUI API connector for the FlashML-org FreeVideo MiniMax H3 plugin.
+- Added API-workflow JSON import and configurable prompt node ID/input key mapping.
+- Added local connection check, per-segment generation submission, ComfyUI job status refresh, and links to returned output files.
+- Connector only accepts loopback ComfyUI hosts and changes only the configured prompt input in the imported workflow.
+- Added integration setup, boundaries, and troubleshooting documentation in `docs/FREEVIDEO_COMFYUI_INTEGRATION.md`.
+- No direct cloud API integration, automatic timeline splice, or automatic segment duration enforcement is claimed.

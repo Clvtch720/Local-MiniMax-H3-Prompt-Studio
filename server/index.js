@@ -3,6 +3,7 @@ import { calculateReadinessScore } from "../src/readiness-score.js";
 import { scoreSceneDivision } from "../src/scene-division-score.js";
 import { calculateOneShotScore } from "../src/one-shot-score.js";
 import { calculateVideoOutputScore } from "../src/video-output-score.js";
+import { injectPromptIntoApiWorkflow, validateFreeVideoBaseUrl } from "../src/freevideo-integration.js";
 import express from "express";
 
 const app = express();
@@ -1022,6 +1023,66 @@ app.post("/api/video/correction-plan", async (req, res) => {
   } catch (error) {
     const message = error.message || "Video correction plan generation failed.";
     res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
+// FreeVideo runs as a local ComfyUI integration. Only loopback endpoints are accepted.
+async function freeVideoRequest(baseUrl, path, options = {}) {
+  const origin = validateFreeVideoBaseUrl(baseUrl);
+  const response = await fetch(`${origin}${path}`, { ...options, signal: AbortSignal.timeout(15000) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `ComfyUI returned HTTP ${response.status}.`);
+  return data;
+}
+
+app.post("/api/freevideo/status", async (req, res) => {
+  try {
+    const baseUrl = validateFreeVideoBaseUrl(req.body?.baseUrl || "http://127.0.0.1:8188");
+    const [system, queue] = await Promise.all([
+      freeVideoRequest(baseUrl, "/system_stats"),
+      freeVideoRequest(baseUrl, "/queue")
+    ]);
+    res.json({ ok: true, baseUrl, system, queue, provider: "FreeVideo via ComfyUI API" });
+  } catch (error) {
+    res.status(503).json({ ok: false, error: `${error.message} Start FreeVideo / ComfyUI and confirm its local address.` });
+  }
+});
+
+app.post("/api/freevideo/submit", async (req, res) => {
+  const { baseUrl = "http://127.0.0.1:8188", workflow, nodeId, inputName = "text", promptText } = req.body || {};
+  if (!String(promptText || "").trim()) return res.status(400).json({ error: "A non-empty segment correction prompt is required." });
+  if (String(promptText).length > 12000) return res.status(413).json({ error: "The correction prompt exceeds 12,000 characters." });
+  try {
+    const origin = validateFreeVideoBaseUrl(baseUrl);
+    const apiWorkflow = injectPromptIntoApiWorkflow(workflow, nodeId, inputName, promptText);
+    const data = await freeVideoRequest(origin, "/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: apiWorkflow, client_id: "minimax-h3-prompt-studio" }) });
+    if (!data.prompt_id) throw new Error(data.error || "ComfyUI did not return a prompt_id. Check that the API-format workflow is valid.");
+    res.json({ ok: true, promptId: data.prompt_id, number: data.number ?? null, nodeErrors: data.node_errors || {}, baseUrl: origin, submittedAt: new Date().toISOString(), provider: "FreeVideo via ComfyUI API" });
+  } catch (error) {
+    res.status(502).json({ error: error.message || "Could not submit the workflow to FreeVideo." });
+  }
+});
+
+app.post("/api/freevideo/history", async (req, res) => {
+  const { baseUrl = "http://127.0.0.1:8188", promptId } = req.body || {};
+  if (!/^[a-f0-9-]{8,80}$/i.test(String(promptId || ""))) return res.status(400).json({ error: "A valid ComfyUI prompt ID is required." });
+  try {
+    const origin = validateFreeVideoBaseUrl(baseUrl);
+    const [history, queue] = await Promise.all([
+      freeVideoRequest(origin, `/history/${encodeURIComponent(promptId)}`),
+      freeVideoRequest(origin, "/queue")
+    ]);
+    const record = history[promptId] || history;
+    const outputs = [];
+    for (const [nodeId, output] of Object.entries(record?.outputs || {})) {
+      for (const kind of ["videos", "gifs", "images"]) {
+        for (const file of output?.[kind] || []) outputs.push({ nodeId, kind, filename: file.filename, subfolder: file.subfolder || "", type: file.type || "output", url: `${origin}/view?filename=${encodeURIComponent(file.filename)}&subfolder=${encodeURIComponent(file.subfolder || "")}&type=${encodeURIComponent(file.type || "output")}` });
+      }
+    }
+    const pending = (queue.queue_running || []).some(item => item[1] === promptId) || (queue.queue_pending || []).some(item => item[1] === promptId);
+    res.json({ ok: true, promptId, completed: Boolean(record?.outputs && Object.keys(record.outputs).length), pending, status: record?.status || null, outputs, baseUrl: origin });
+  } catch (error) {
+    res.status(502).json({ error: error.message || "Could not read FreeVideo job history." });
   }
 });
 

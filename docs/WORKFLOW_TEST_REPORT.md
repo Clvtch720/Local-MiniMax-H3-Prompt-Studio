@@ -38,3 +38,10 @@
 - The correction-plan endpoint was covered by static contract tests; a live Ollama correction-plan generation was not run in this environment.
 - Vite production build remains unverified because dependencies could not be installed in the prior environment (network install timed out and the local cache lacked `@vitejs/plugin-react`).
 - Proposed timestamps are approximate anchors derived from sparse sampled-frame findings, not verified edit boundaries. Inspect the full video and adjust ranges before external regeneration.
+
+## v2.24.0 FreeVideo connector verification
+- `node --test`: 59 tests pass, including loopback-only host validation, API workflow prompt injection, and connector endpoint/UI contract checks.
+- `node --check server/index.js`: pass.
+- React JSX syntax transpilation: pass.
+- Live FreeVideo / ComfyUI connection and an actual MiniMax H3 render were not available in this build environment; validate with the user's installed FreeVideo workflow.
+- Vite production build status depends on local dependency installation; not certified by the static checks above.
