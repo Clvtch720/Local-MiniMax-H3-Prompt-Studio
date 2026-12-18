@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.26.0 — FreeVideo project continuity manager
+- Added project-level continuity checkpoints containing character and prop maps, Story Bible facts, approved master prompt, reference-image metadata, and FreeVideoGenerate settings.
+- Added generation-setting drift comparison between a saved checkpoint and the currently loaded FreeVideo API workflow; prompt text is excluded so segment-specific prompts can change safely.
+- Added portable continuity-pack JSON export/import with schema and size validation.
+- Continuity checkpoints autosave with the current project and are included in full project JSON exports.
+- Clarifies that continuity packs store reference metadata, not image binaries, generated videos, or a restorable ComfyUI workflow.
+- Added regression tests for snapshot capture, prompt-excluded settings comparison, and import validation.
+
+
 ## 2.25.0 — Native FreeVideo workflow detection
 - Updated the connector to recognize FreeVideo's native `FreeVideoGenerate` node and its `text` input rather than asking users to guess a generic prompt node.
 - Detects the node in both visual workflow JSON (`nodes[]`) and API-format workflow JSON (node map).

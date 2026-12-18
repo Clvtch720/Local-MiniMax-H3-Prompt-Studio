@@ -1,7 +1,7 @@
 {
   "name": "minimax-h3-prompt-studio",
   "private": true,
-  "version": "2.25.0",
+  "version": "2.26.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",

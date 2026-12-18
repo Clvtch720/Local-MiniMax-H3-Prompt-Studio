@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { createSceneFingerprint, isSceneBreakdownConfirmed, isSceneAuditEligible, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
 import { buildPromptContinuityContext } from "./prompt-continuity.js";
 import { inspectFreeVideoWorkflow } from "./freevideo-integration.js";
+import { createContinuitySnapshot, compareGenerationSettings, validateContinuityPack } from "./continuity-manager.js";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
   ChevronDown, Clapperboard, Users, Building2, Package, Camera,
@@ -283,6 +284,11 @@ export default function App() {
   const [freeVideoBusy, setFreeVideoBusy] = useState(false);
   const [freeVideoJobs, setFreeVideoJobs] = useState([]);
   const [freeVideoBusySegment, setFreeVideoBusySegment] = useState("");
+  const [continuitySnapshots, setContinuitySnapshots] = useState([]);
+  const [continuityLabel, setContinuityLabel] = useState("Production checkpoint");
+  const [continuityNotes, setContinuityNotes] = useState("");
+  const [continuityDrift, setContinuityDrift] = useState([]);
+  const [continuityStatus, setContinuityStatus] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [identityAuditing, setIdentityAuditing] = useState(false);
@@ -359,6 +365,7 @@ export default function App() {
         setSummaryText(d.summaryText || ""); setStyleOpening(d.styleOpening || ""); setAudioMode(d.audioMode || "Diegetic ambience and synchronized sound effects"); setSoundscape(d.soundscape || ""); setMusic(d.music || "");
         setGenerated(d.generated || ""); setGeneratedPromptMode(d.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(d.generatedPromptFingerprint || ""); if (d.promptSections) setPromptSections(d.promptSections);
         if (d.storyBible) setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...d.storyBible });
+        if (Array.isArray(d.continuitySnapshots)) setContinuitySnapshots(d.continuitySnapshots);
       }
       try {
         const assets = await readImageBundle("current");
@@ -378,7 +385,7 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { version: 2.7, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint, savedAt: new Date().toISOString() };
+    const draft = { version: 2.8, continuitySnapshots, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint, savedAt: new Date().toISOString() };
     const revision = ++saveRevision.current;
     setPersistenceMessage("Saving project…");
     saveCurrentDraftRecord(draft).then(() => {
@@ -390,10 +397,10 @@ export default function App() {
       try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); setPersistenceMessage("Saved using browser backup storage."); }
       catch { setAutoSaved(false); setPersistenceMessage(`Save failed: ${error?.message || "browser storage unavailable"}. Export a project JSON backup.`); }
     });
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft, continuitySnapshots]);
 
   function projectSnapshot() {
-    return { version: 2.7, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, updatedAt: new Date().toISOString() };
+    return { version: 2.8, continuitySnapshots, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -409,7 +416,7 @@ export default function App() {
   async function loadProject(item) {
     setImageBundleReady(false);
     setProjectName(item.projectName || "Untitled video prompt"); setScenario(normalizeScriptText(item.scenario)); setScriptDraft(normalizeScriptText(item.scriptDraft)); setCompleteVideoPrompt(item.completeVideoPrompt || ""); setOneShotOriginalPrompt(item.oneShotOriginalPrompt || ""); setOneShotAudit(item.oneShotAudit || null); setOneShotHistory(Array.isArray(item.oneShotHistory) ? item.oneShotHistory : []); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setSceneApprovalFingerprint(item.sceneApprovalFingerprint || ""); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
-    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setApprovedShotFingerprint(item.approvedShotFingerprint || ""); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setGeneratedPromptMode(item.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(item.generatedPromptFingerprint || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
+    setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setApprovedShotFingerprint(item.approvedShotFingerprint || ""); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setGeneratedPromptMode(item.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(item.generatedPromptFingerprint || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setContinuitySnapshots(Array.isArray(item.continuitySnapshots) ? item.continuitySnapshots : []); setContinuityDrift([]); setStoryBibleStatus(""); setConsistencyReview(null);
     setImageAnalysis([]);
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); } finally { setImageBundleReady(true); }
   }
@@ -759,6 +766,42 @@ export default function App() {
       setFreeVideoStatus(`${segment.id} submitted successfully · Job ${data.promptId}. Monitor its status below.`);
     } catch (error) { setFreeVideoStatus(error.message); }
     finally { setFreeVideoBusySegment(""); }
+  }
+
+  function captureContinuityCheckpoint(segmentId = "MASTER") {
+    try {
+      const workflow = JSON.parse(freeVideoWorkflowText);
+      const snapshot = createContinuitySnapshot({ label: continuityLabel, notes: continuityNotes, workflow, nodeId: freeVideoNodeId, characterMap, propMap, storyBible, references: allImages, prompt: completeVideoPrompt, segmentId });
+      setContinuitySnapshots(current => [snapshot, ...current].slice(0, 200));
+      setContinuityDrift([]);
+      setContinuityStatus(`Saved checkpoint “${snapshot.label}” with ${snapshot.characterMap.length} character(s), ${snapshot.propMap.length} prop(s), and ${Object.keys(snapshot.generationSettings).length} generation settings.`);
+    } catch (error) { setContinuityStatus(error.message || "Could not capture continuity checkpoint."); }
+  }
+
+  function compareContinuityCheckpoint(snapshot) {
+    try {
+      const workflow = JSON.parse(freeVideoWorkflowText);
+      const drift = compareGenerationSettings(snapshot, workflow, freeVideoNodeId);
+      setContinuityDrift(drift);
+      setContinuityStatus(drift.length ? `${drift.length} generation setting(s) differ from “${snapshot.label}”.` : `Generation settings match “${snapshot.label}”. Prompt text is intentionally excluded from this comparison.`);
+    } catch (error) { setContinuityStatus(error.message || "Could not compare workflow settings."); }
+  }
+
+  function exportContinuityPack() {
+    const pack = { format: "minimax-h3-continuity-pack", version: 1, projectName, exportedAt: new Date().toISOString(), note: "Reference images are represented by metadata only. Use the full project JSON export to include image files.", snapshots: continuitySnapshots };
+    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${(projectName || "h3-project").replace(/[^a-z0-9-_]+/gi, "-")}-continuity.json`; a.click(); URL.revokeObjectURL(url);
+    setContinuityStatus(`Exported ${continuitySnapshots.length} continuity checkpoint(s).`);
+  }
+
+  async function importContinuityPack(file) {
+    if (!file) return;
+    try {
+      const pack = JSON.parse(await file.text());
+      const snapshots = validateContinuityPack(pack);
+      setContinuitySnapshots(current => [...snapshots, ...current].slice(0, 200));
+      setContinuityStatus(`Imported ${snapshots.length} checkpoint(s). Reference image files are not embedded in continuity packs.`);
+    } catch (error) { setContinuityStatus(error.message || "Could not import continuity pack."); }
   }
 
   async function refreshFreeVideoJob(job) {
@@ -1522,6 +1565,18 @@ export default function App() {
                           {freeVideoConnection && <small className="freevideo-workflow-loaded">Connection OK · {freeVideoConnection.queue?.queue_running?.length || 0} running · {freeVideoConnection.queue?.queue_pending?.length || 0} queued</small>}
                           {freeVideoJobs.length > 0 && <div className="freevideo-jobs"><b>Submitted H3 jobs</b>{freeVideoJobs.map(job => <div className="freevideo-job" key={job.promptId}><span><strong>{job.segmentId}</strong><small>{job.statusLabel} · {job.promptId}</small></span><button className="toolbar-btn" onClick={() => refreshFreeVideoJob(job)}>Refresh status</button>{job.outputs?.map((output, index) => <a key={`${output.filename}-${index}`} href={output.url} target="_blank" rel="noreferrer">Open {output.kind} output · {output.filename}</a>)}</div>)}</div>}
                           <p className="video-output-disclaimer">FreeVideo-specific mapping: the connector detects the FreeVideoGenerate node and its text input automatically. Load the API-format workflow export; the regular visual workflow JSON is recognized for inspection but cannot be submitted. Each job replaces only FreeVideoGenerate.text; width, height, duration, seed, first/last frames, references, LoRAs, media inputs and other workflow settings are kept from your saved workflow. The connector accepts localhost only and does not send workflow data to a cloud service.</p>
+                        </div>
+                        <div className="continuity-manager">
+                          <div className="video-output-heading"><Save size={16}/><div><b>FreeVideo · Project continuity manager</b><small>Save checkpoints of story identity and H3 generation settings between segments. Prompt text may change; generation settings are compared separately.</small></div></div>
+                          <div className="continuity-form-grid">
+                            <label className="field"><span>Checkpoint name</span><input value={continuityLabel} onChange={event => setContinuityLabel(event.target.value)} placeholder="e.g. Episode 1 · Part 1" /></label>
+                            <label className="field"><span>Notes / continuity decisions</span><input value={continuityNotes} onChange={event => setContinuityNotes(event.target.value)} placeholder="e.g. lock cast wardrobe and seed" /></label>
+                          </div>
+                          <div className="video-output-actions"><button className="director-button" onClick={() => captureContinuityCheckpoint(videoCorrectionPlan?.segments?.[0]?.id || "MASTER")} disabled={!freeVideoWorkflowInfo?.canSubmit}><Save size={14}/> Capture current checkpoint</button><button className="toolbar-btn" onClick={exportContinuityPack} disabled={!continuitySnapshots.length}><Download size={14}/> Export continuity pack</button><label className="toolbar-btn continuity-import"><Upload size={13}/> Import pack<input type="file" accept="application/json,.json" onChange={event => importContinuityPack(event.target.files?.[0])}/></label></div>
+                          {continuityStatus && <p className="director-status">{continuityStatus}</p>}
+                          {continuitySnapshots.length > 0 && <div className="continuity-snapshot-list"><b>Saved checkpoints ({continuitySnapshots.length})</b>{continuitySnapshots.map(snapshot => <article className="continuity-snapshot" key={snapshot.id}><div><strong>{snapshot.label}</strong><small>{snapshot.segmentId} · {new Date(snapshot.createdAt).toLocaleString()} · {snapshot.characterMap?.length || 0} characters · {snapshot.propMap?.length || 0} props</small>{snapshot.notes && <small>{snapshot.notes}</small>}</div><button className="toolbar-btn" onClick={() => compareContinuityCheckpoint(snapshot)} disabled={!freeVideoWorkflowInfo?.canSubmit}>Compare settings</button></article>)}</div>}
+                          {continuityDrift.length > 0 && <div className="continuity-drift"><b>Generation setting differences</b>{continuityDrift.map(item => <div key={item.key}><strong>{item.key}</strong><small>Saved: {JSON.stringify(item.previous)} · Current: {JSON.stringify(item.current)}</small></div>)}</div>}
+                          <p className="video-output-disclaimer">Checkpoint contents: character and prop maps, Story Bible, reference-image metadata, approved master prompt, and FreeVideoGenerate settings excluding the prompt field. The pack does not contain image binaries, generated videos, or a restorable ComfyUI workflow; use the full project JSON export for image assets. Snapshots are saved with this project in this browser.</p>
                         </div>
                         <p className="video-output-disclaimer">Workflow boundary: FreeVideo renders the submitted workflow, but the app does not trim or splice the result into the original timeline. Inspect each output, edit it into your timeline, and run a fresh output audit. The generated clip may need manual trimming to match the correction time range.</p>
                       </div>}

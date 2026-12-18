@@ -52,3 +52,16 @@
 - Confirmed API submission requires the API-format node map and auto-maps the `text` input.
 - Confirmed correction injection changes only `FreeVideoGenerate.text`, preserving dimensions, duration, seed, and media connections.
 - Live FreeVideo queue/rendering was not run in this build environment; validate against the user's local FreeVideo installation.
+
+
+## v2.26.0 validation
+- Added continuity snapshot capture tests, generation-setting drift comparison tests, and continuity-pack validation tests.
+- Continuity snapshots autosave with the browser draft and are included in full project JSON snapshots.
+- Continuity pack export intentionally contains reference metadata only; image binaries remain in the full project export.
+
+Validation executed for v2.26.0 in the packaging environment:
+- `node --test`: 64 passed, 0 failed.
+- `node --check server/index.js`: passed.
+- React JSX transpilation syntax check: passed.
+- Vite production build: not run because project dependencies are not installed in this environment.
+- Live FreeVideo / ComfyUI generation: not exercised; requires the user's local FreeVideo runtime and model setup.
