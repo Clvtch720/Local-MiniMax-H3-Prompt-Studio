@@ -1,3 +1,7 @@
+## 2.29.0
+- Strengthened one-shot verification with source-fact ledger, semantic contradiction review, action/prop state continuity, dialogue attribution, and camera/motion conflict checks.
+- Improved repair instructions to resolve conflicts without changing source-required events.
+
 # Changelog
 
 ## 2.28.0

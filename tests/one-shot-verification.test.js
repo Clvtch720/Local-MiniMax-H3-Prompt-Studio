@@ -90,3 +90,26 @@ test("FreeVideo correction submission is blocked until the exact current prompt 
   assert.match(app, /Approve 100\/100 prompt/);
   assert.match(app, /oneShotApprovedFingerprint !==/);
 });
+
+
+test("semantic verifier audits source-fact ledger and state continuity rather than keyword presence", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /Build a private source-fact ledger/);
+  assert.match(server, /Check chronology as state transitions/);
+  assert.match(server, /who is where, which hand holds each prop/);
+  assert.match(server, /Never award pass solely because headings or keywords exist/);
+});
+
+test("verifier checks positive-negative conflicts and camera-motion incompatibilities", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /Check positive\/negative conflicts at the same scope/);
+  assert.match(server, /locked-off camera and continuous tracking/);
+  assert.match(server, /anticipation\/contact\/follow-through/);
+});
+
+test("repair instructions preserve source actions and repair continuity conflicts", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /Repair chronology as explicit state transitions/);
+  assert.match(server, /preserving source-required actions and effects/);
+  assert.match(server, /Preserve exact dialogue and speaker attribution/);
+});

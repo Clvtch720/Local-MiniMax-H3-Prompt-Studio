@@ -884,7 +884,16 @@ camera_direction: cinematic guidance is usable and does not contradict source; i
 timing_transitions: no impossible compression, missing beats, unsupported exact runtime, or contradictory transitions. If source provides no duration, a clearly labeled estimate is acceptable.
 dialogue_audio: dialogue is preserved verbatim, assigned to correct speaker, and language/audio guidance does not alter it.
 h3_suitability: one coherent master prompt, actionable MiniMax H3 instructions, explicit positive and negative rules, realism, physical plausibility, smooth motion and temporal consistency, no fake claims about unsupported model parameters.
-ADDITIONAL REQUIRED CHECKS: Verify that the candidate has explicit global positive rules, explicit global negative rules, and concrete consistency/smoothness instructions covering identity, wardrobe, props, environment, physical contact, momentum, screen direction, flicker and transitions. Missing or contradictory rules must be reported under h3_suitability and/or the relevant category.
+ADDITIONAL REQUIRED CHECKS — SEMANTIC / ADVERSARIAL REVIEW:
+- Build a private source-fact ledger before scoring: list every named character, supplied appearance/wardrobe detail, location/time, prop and its owner/state, ordered action/outcome, exact dialogue line and ending beat. Compare each ledger item with the candidate; do not rely on keyword presence alone.
+- Check chronology as state transitions: who is where, which hand holds each prop, what changes after physical contact, and what remains unchanged. Flag impossible jumps, duplicated actions, missing consequences, unexplained prop transfers, and character teleportation.
+- Check positive/negative conflicts at the same scope. A negative rule must not prohibit a required source action or required visual effect. Global rules apply by default; a source-supported scene-specific exception may narrow a global rule, but must be explicit and must not silently change identity, wardrobe, location, or story facts.
+- Check camera and motion instructions for mutually incompatible simultaneous demands (for example, locked-off camera and continuous tracking in the same moment), unclear screen direction, abrupt position changes, missing anticipation/contact/follow-through, foot sliding, momentum resets, and transitions that skip required beats. Distinguish intentional cuts from continuity errors.
+- Check realism without over-constraining the story: natural anatomy, facial expressions, gaze, hand-object contact, weight transfer, gravity, collisions, shadows/reflections, material response, and temporal stability. Avoid treating stylistic slow motion or supernatural source events as errors when explicitly required by the source.
+- Check exact dialogue and speaker attribution against source text. Do not paraphrase quoted dialogue. Preserve the source language; do not invent lip-sync guarantees or unsupported audio controls.
+- Check every scene/beat has both applicable positive and negative constraints, while avoiding generic repetitive filler. Scene constraints must be concrete and traceable to the source or clearly labeled production recommendations.
+- For every finding, provide the affected source beat or exact short source evidence, describe the consequence in the candidate, and give a minimal source-faithful repair. If evidence is insufficient, mark partial and state what cannot be verified instead of guessing.
+- Never award pass solely because headings or keywords exist. Assess whether instructions are specific, mutually compatible, complete for the source, and operational for video generation. Missing or contradictory rules must be reported under the relevant category.
 STATUS RULES:
 pass only when the category is fully satisfied and issues is empty. partial when a non-critical weakness or unverifiable detail remains. fail for a material contradiction, omission, or unsupported addition. If no storyboard/timing exists in source, do NOT automatically fail; judge whether candidate transparently treats technical choices as recommendations. Cite concise exact evidence from the supplied texts, never invent evidence. Put all material defects in findings. If any finding exists, at least one relevant category must be partial or fail.`;
   try {
@@ -931,6 +940,11 @@ Rules:
 - Do not invent exact duration or claim an unprovided storyboard exists. Label any technical direction not specified in source as a production recommendation.
 - Keep one unified master prompt, not a set of independent scene prompts.
 - Ensure the repaired prompt explicitly contains global positive rules, global negative rules, photorealism/physical realism constraints, character/wardrobe/prop/environment locks, and smooth-motion/temporal-continuity rules.
+- Repair chronology as explicit state transitions: preserve positions, prop ownership/hand, contact, consequence, momentum, screen direction, and final state across adjacent beats.
+- Resolve positive/negative conflicts by preserving source-required actions and effects. Keep global defaults and add only narrowly scoped, source-supported scene exceptions.
+- Replace vague quality adjectives with concrete observable direction (for example, hand closes around the document, fingers maintain contact, wrist and arm follow the movement) only when consistent with the source.
+- Preserve exact dialogue and speaker attribution. Never fill source gaps with invented plot details; list unresolved ambiguities instead.
+- Remove redundant or mutually incompatible instructions without weakening any required source beat.
 - Do not claim the prompt has passed; the independent verifier will score it again.
 - Output ONLY the complete revised prompt, no explanation or markdown code fences.`;
   try {
