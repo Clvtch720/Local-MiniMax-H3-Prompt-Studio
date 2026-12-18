@@ -260,6 +260,11 @@ export default function App() {
   const [sceneStatus, setSceneStatus] = useState("");
   const [completeVideoPrompt, setCompleteVideoPrompt] = useState("");
   const [completeVideoPromptBusy, setCompleteVideoPromptBusy] = useState(false);
+  const [oneShotOriginalPrompt, setOneShotOriginalPrompt] = useState("");
+  const [oneShotAudit, setOneShotAudit] = useState(null);
+  const [oneShotHistory, setOneShotHistory] = useState([]);
+  const [oneShotVerifyBusy, setOneShotVerifyBusy] = useState(false);
+  const [oneShotVerifyStatus, setOneShotVerifyStatus] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [identityAuditing, setIdentityAuditing] = useState(false);
@@ -329,6 +334,7 @@ export default function App() {
         if (Array.isArray(d.scenes) && d.scenes.length) { setScenes(d.scenes); setActiveSceneId(d.activeSceneId || d.scenes[0].id); setSceneApprovalFingerprint(d.sceneApprovalFingerprint || ""); }
         setDuration(d.duration || 8); setAspect(d.aspect || "9:16"); setResolution(d.resolution || "1080p");
         setStyle(d.style || "Cinematic realism"); setCamera(d.camera || "Choose automatically"); setMotion(d.motion || "Natural, physically believable movement");
+        setCompleteVideoPrompt(d.completeVideoPrompt || ""); setOneShotOriginalPrompt(d.oneShotOriginalPrompt || ""); setOneShotAudit(d.oneShotAudit || null); setOneShotHistory(Array.isArray(d.oneShotHistory) ? d.oneShotHistory : []);
         setIncludeTimeline(d.includeTimeline ?? true); setKeepCharacters(d.keepCharacters ?? true); setKeepEnvironment(d.keepEnvironment ?? true); setLockEnvironment(d.lockEnvironment ?? true); setLockWardrobe(d.lockWardrobe ?? true); setPropContinuity(d.propContinuity || "Keep every prop with its assigned owner. Do not duplicate, swap, redesign, or make props disappear between shots.");
         if (Array.isArray(d.characterMap)) setCharacterMap(d.characterMap); if (Array.isArray(d.propMap)) setPropMap(d.propMap); if (d.spatialMap) setSpatialMap(d.spatialMap); setNegative(d.negative ?? true);
         if (Array.isArray(d.timeline)) { setTimeline(d.timeline); setApprovedShotFingerprint(d.approvedShotFingerprint || ""); }
@@ -354,7 +360,7 @@ export default function App() {
 
   React.useEffect(() => {
     if (!hydrated.current) return;
-    const draft = { projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint, savedAt: new Date().toISOString() };
+    const draft = { version: 2.7, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, sceneApprovalFingerprint, savedAt: new Date().toISOString() };
     const revision = ++saveRevision.current;
     setPersistenceMessage("Saving project…");
     saveCurrentDraftRecord(draft).then(() => {
@@ -366,10 +372,10 @@ export default function App() {
       try { localStorage.setItem("mh3-current-draft", JSON.stringify(draft)); setAutoSaved(true); setPersistenceMessage("Saved using browser backup storage."); }
       catch { setAutoSaved(false); setPersistenceMessage(`Save failed: ${error?.message || "browser storage unavailable"}. Export a project JSON backup.`); }
     });
-  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
+  }, [projectName, scenario, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, approvedShotFingerprint, sceneApprovalFingerprint, scriptDraft]);
 
   function projectSnapshot() {
-    return { version: 2.6, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, updatedAt: new Date().toISOString() };
+    return { version: 2.7, projectName, scenario, scriptDraft, duration, aspect, resolution, style, camera, motion, scenes, completeVideoPrompt, oneShotOriginalPrompt, oneShotAudit, oneShotHistory, sceneApprovalFingerprint, activeSceneId, includeTimeline, keepCharacters, keepEnvironment, lockEnvironment, lockWardrobe, propContinuity, characterMap, propMap, spatialMap, negative, timeline, approvedShotFingerprint, summaryText, styleOpening, audioMode, soundscape, music, generated, generatedPromptMode, generatedPromptFingerprint, promptSections, storyBible, updatedAt: new Date().toISOString() };
   }
   function saveProject() {
     const item = { ...projectSnapshot(), id: `p-${Date.now()}` };
@@ -384,7 +390,7 @@ export default function App() {
   }
   async function loadProject(item) {
     setImageBundleReady(false);
-    setProjectName(item.projectName || "Untitled video prompt"); setScenario(normalizeScriptText(item.scenario)); setScriptDraft(normalizeScriptText(item.scriptDraft)); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setSceneApprovalFingerprint(item.sceneApprovalFingerprint || ""); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
+    setProjectName(item.projectName || "Untitled video prompt"); setScenario(normalizeScriptText(item.scenario)); setScriptDraft(normalizeScriptText(item.scriptDraft)); setCompleteVideoPrompt(item.completeVideoPrompt || ""); setOneShotOriginalPrompt(item.oneShotOriginalPrompt || ""); setOneShotAudit(item.oneShotAudit || null); setOneShotHistory(Array.isArray(item.oneShotHistory) ? item.oneShotHistory : []); setScenes(Array.isArray(item.scenes) && item.scenes.length ? item.scenes : [{ id: "scene-1", title: "Scene 1", description: item.scenario || "", location: "", time: "", duration: item.duration || 8, costumes: "", props: "", transition: "Cut", prompt: "" }]); setSceneApprovalFingerprint(item.sceneApprovalFingerprint || ""); setActiveSceneId(item.activeSceneId || item.scenes?.[0]?.id || "scene-1"); setDuration(item.duration || 8); setAspect(item.aspect || "9:16"); setResolution(item.resolution || "1080p"); setStyle(item.style || "Cinematic realism"); setCamera(item.camera || "Choose automatically"); setMotion(item.motion || "Natural, physically believable movement");
     setIncludeTimeline(item.includeTimeline ?? true); setKeepCharacters(item.keepCharacters ?? true); setKeepEnvironment(item.keepEnvironment ?? true); setLockEnvironment(item.lockEnvironment ?? true); setLockWardrobe(item.lockWardrobe ?? true); setPropContinuity(item.propContinuity || ""); setCharacterMap(item.characterMap || []); setPropMap(item.propMap || []); setSpatialMap(item.spatialMap || { orientation: "", anchor: "", preserveBackground: true }); setNegative(item.negative ?? true); setTimeline(item.timeline || []); setApprovedShotFingerprint(item.approvedShotFingerprint || ""); setSummaryText(item.summaryText || ""); setStyleOpening(item.styleOpening || ""); setAudioMode(item.audioMode || ""); setSoundscape(item.soundscape || ""); setMusic(item.music || ""); setGenerated(item.generated || ""); setGeneratedPromptMode(item.generatedPromptMode || "draft"); setGeneratedPromptFingerprint(item.generatedPromptFingerprint || ""); setPromptSections(item.promptSections || { references: true, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }); setStoryBible({ premise: "", worldRules: "", characterFacts: "", propFacts: "", continuityRules: "", openThreads: "", ...(item.storyBible || {}) }); setStoryBibleStatus(""); setConsistencyReview(null);
     setImageAnalysis([]);
     try { const assets = await readImageBundle(`project:${item.id}`); setStartImage(assets.find(a => a.role === "start") || null); setFinalImage(assets.find(a => a.role === "final") || null); setReferences(assets.filter(a => a.role === "reference")); uploadSequence.current = Math.max(0, ...assets.map(a => Number(a.sequence) + 1)); } catch { setStartImage(null); setFinalImage(null); setReferences([]); } finally { setImageBundleReady(true); }
@@ -495,28 +501,80 @@ export default function App() {
 
   async function generateCompleteVideoPrompt() {
     if (!localStatus.ok) { setSceneStatus("Ollama is not connected. Start Ollama and try again."); return; }
-    if (!Array.isArray(scenes) || scenes.length === 0) { setSceneStatus("Create or import scenes first."); return; }
-    const missing = scenes.filter(scene => !String(scene.prompt || "").trim());
-    if (missing.length) { setSceneStatus(`Generate each scene prompt first. Missing: ${missing.map(scene => scene.title || scene.id).join(", ")}.`); return; }
-    setCompleteVideoPromptBusy(true); setSceneStatus("Generating the unified 30-second video prompt from all scene prompts…");
+    const originalScenario = String(scriptDraft || scenario || summaryText || "").trim();
+    if (!originalScenario) { setSceneStatus("Add the original scenario or screenplay before generating the one-shot prompt."); return; }
+    setCompleteVideoPromptBusy(true);
+    setSceneStatus("Generating one unified master prompt directly from the original scenario…");
+    setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus("");
     try {
-      const orderedSceneBundle = scenes.map((scene, index) =>
-        `SCENE ${index + 1} — ${scene.title || "Untitled"}\nDuration: ${scene.duration || 0} seconds\nLocation: ${scene.location || "Not specified"}\nTime: ${scene.time || "Not specified"}\nAction: ${scene.description || "Not specified"}\nContinuity: costumes=${scene.costumes || "canon"}; props=${scene.props || "canon"}; transition=${scene.transition || "cut"}\nINDIVIDUAL SCENE PROMPT:\n${scene.prompt}`
-      ).join("\n\n");
-      const wholeVideoScenario = `Create ONE complete, unified video-generation prompt for a total video duration of exactly 30 seconds. This is not a set of separate prompts. Integrate the following ordered scene prompts into one coherent video, with seamless transitions, consistent character identity/wardrobe/props/location, chronological continuity, unified cinematic style, and an audio plan spanning the entire video. Preserve the scene order and each scene's essential actions and dialogue. Allocate timing across scenes to total exactly 30 seconds (adjust scene timing proportionally if the listed durations do not total 30). All dialogue, narration, vocals, and audio instructions must be in Chinese (Mandarin). Do not add story beats unsupported by the source. Include a complete global prompt followed by a compact scene-timing breakdown.\n\nORIGINAL SCENARIO:\n${scenario || scriptDraft || summaryText || "Use the scene descriptions below as the source."}\n\nORDERED SCENES AND THEIR PROMPTS:\n${orderedSceneBundle}`;
-      const response = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        scenario: wholeVideoScenario, duration: 30, aspect, resolution, style, camera, motion, model, visionModel,
-        images: [], references: [], keepCharacters: true, keepEnvironment: true, lockEnvironment: true, lockWardrobe: true,
-        propContinuity, includeTimeline: true, negative: true, timeline: [], summaryText, styleOpening, audioMode, soundscape, music,
-        characterMap, propMap, spatialMap, storyBible,
-        promptSections: { references: false, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }
-      })});
+      const response = await fetch("/api/one-shot/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ originalScenario, scenes: Array.isArray(scenes) ? scenes : [], style, aspect, model })
+      });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Complete video prompt generation failed.");
+      if (!response.ok) throw new Error(data.error || "One-shot prompt generation failed.");
       setCompleteVideoPrompt(data.prompt || "");
-      setSceneStatus("Complete 30-second video prompt generated. Review it before production.");
-    } catch (error) { setSceneStatus(error.message || "Could not generate the complete video prompt."); }
-    finally { setCompleteVideoPromptBusy(false); }
+      setOneShotOriginalPrompt(data.prompt || "");
+      setSceneStatus("Unified one-shot master prompt generated from the original scenario. Run independent verification before production.");
+    } catch (error) {
+      setSceneStatus(error.message || "Could not generate the one-shot master prompt.");
+    } finally {
+      setCompleteVideoPromptBusy(false);
+    }
+  }
+
+  async function verifyAndAutoRepairOneShot() {
+    if (!localStatus.ok) { setOneShotVerifyStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    const originalScenario = String(scriptDraft || scenario || summaryText || "").trim();
+    let candidate = String(completeVideoPrompt || "").trim();
+    if (!originalScenario || !candidate) { setOneShotVerifyStatus("Both the original scenario and a generated or pasted master prompt are required."); return; }
+    setOneShotVerifyBusy(true);
+    setOneShotVerifyStatus("Starting independent eight-category verification…");
+    setOneShotHistory([]);
+    const history = [];
+    const maxRepairRounds = 5;
+    try {
+      for (let round = 0; round <= maxRepairRounds; round += 1) {
+        setOneShotVerifyStatus(round === 0 ? "Verifying original candidate…" : `Re-verifying corrected prompt · round ${round}/${maxRepairRounds}…`);
+        const verifyResponse = await fetch("/api/one-shot/verify", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ originalScenario, prompt: candidate, model })
+        });
+        const audit = await verifyResponse.json();
+        if (!verifyResponse.ok) throw new Error(audit.error || "One-shot verification failed.");
+        history.push({ iteration: round, score: audit.score, prompt: candidate, audit });
+        setOneShotHistory([...history]);
+        setOneShotAudit(audit);
+        setCompleteVideoPrompt(candidate);
+        if (audit.passed && audit.score === 100) {
+          setOneShotVerifyStatus(`PASS · 100/100 achieved after ${round} repair round(s). Source-compliance checks passed; visual video quality still requires a generation test.`);
+          return;
+        }
+        if (round === maxRepairRounds) {
+          setOneShotVerifyStatus(`Stopped after ${maxRepairRounds} repair rounds at ${audit.score}/100. Review remaining findings; 100/100 was not achieved.`);
+          return;
+        }
+        setOneShotVerifyStatus(`Score ${audit.score}/100 · repairing ${audit.findings?.length || 0} finding(s)…`);
+        const repairResponse = await fetch("/api/one-shot/repair", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ originalScenario, prompt: candidate, audit, model })
+        });
+        const repaired = await repairResponse.json();
+        if (!repairResponse.ok) throw new Error(repaired.error || "Automatic prompt repair failed.");
+        const nextCandidate = String(repaired.prompt || "").trim();
+        if (!nextCandidate || nextCandidate === candidate) {
+          setOneShotVerifyStatus(`Stopped at ${audit.score}/100 because the repair model made no further change. Review the unresolved findings.`);
+          return;
+        }
+        candidate = nextCandidate;
+        setCompleteVideoPrompt(candidate);
+      }
+    } catch (error) {
+      setOneShotVerifyStatus(error.message || "One-shot verification and repair failed.");
+    } finally {
+      setOneShotVerifyBusy(false);
+    }
   }
 
   async function runVisualIdentityAudit() {
@@ -1141,8 +1199,8 @@ export default function App() {
           <section className="editor">
             <div className="section-card">
               <div className="section-title"><span className="step">01</span><div><h2>Scenario</h2><p>Describe what happens in your video.</p></div></div>
-              <label className="field template-picker"><span>Quick scene template</span><select value={templateChoice} onChange={(e) => { const v=e.target.value; setTemplateChoice(v); const templates={ establishing:{scenario:"Create an opening establishing shot that clearly introduces the location, spatial layout, time of day, atmosphere, and positions of all visible characters. Do not introduce unrequested events.",styleOpening:"Cinematic establishing shot, clear spatial geography, controlled camera movement, natural atmospheric detail."}, dialogue:{scenario:"Create a restrained dialogue scene between the named characters. Preserve their screen positions, eyelines, speaking turns, and exact user-provided dialogue. Do not invent lines.",styleOpening:"Cinematic dialogue coverage, natural performances, consistent eyelines, controlled shot-reverse-shot continuity."}, entrance:{scenario:"Show the specified character entering the established environment, moving along a clearly defined path while other characters react naturally without changing their positions.",styleOpening:"Cinematic character entrance, deliberate blocking, clear screen direction, consistent environment and identity."}, action:{scenario:"Create a physically believable action sequence with clear cause and effect, readable character positions, continuous prop ownership, and no unrequested choreography.",styleOpening:"Grounded cinematic action, readable spatial geography, physically plausible movement, coherent continuity."}, reaction:{scenario:"Show the specified characters reacting to the described event through restrained facial expressions, gaze shifts, and body language. Preserve seating and spatial positions.",styleOpening:"Cinematic reaction coverage, subtle performances, precise eyelines, natural facial expressions."}}; if(templates[v]){setScenario(templates[v].scenario);setStyleOpening(templates[v].styleOpening);} }}><option value="custom">Custom scenario</option><option value="establishing">Establishing shot</option><option value="dialogue">Dialogue scene</option><option value="entrance">Character entrance</option><option value="action">Action sequence</option><option value="reaction">Reaction shot</option></select></label>
-              <textarea className="scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} placeholder="Describe the scene, characters, actions, and what should happen..."/>
+              <label className="field template-picker"><span>Quick scene template</span><select value={templateChoice} onChange={(e) => { const v=e.target.value; setTemplateChoice(v); const templates={ establishing:{scenario:"Create an opening establishing shot that clearly introduces the location, spatial layout, time of day, atmosphere, and positions of all visible characters. Do not introduce unrequested events.",styleOpening:"Cinematic establishing shot, clear spatial geography, controlled camera movement, natural atmospheric detail."}, dialogue:{scenario:"Create a restrained dialogue scene between the named characters. Preserve their screen positions, eyelines, speaking turns, and exact user-provided dialogue. Do not invent lines.",styleOpening:"Cinematic dialogue coverage, natural performances, consistent eyelines, controlled shot-reverse-shot continuity."}, entrance:{scenario:"Show the specified character entering the established environment, moving along a clearly defined path while other characters react naturally without changing their positions.",styleOpening:"Cinematic character entrance, deliberate blocking, clear screen direction, consistent environment and identity."}, action:{scenario:"Create a physically believable action sequence with clear cause and effect, readable character positions, continuous prop ownership, and no unrequested choreography.",styleOpening:"Grounded cinematic action, readable spatial geography, physically plausible movement, coherent continuity."}, reaction:{scenario:"Show the specified characters reacting to the described event through restrained facial expressions, gaze shifts, and body language. Preserve seating and spatial positions.",styleOpening:"Cinematic reaction coverage, subtle performances, precise eyelines, natural facial expressions."}}; if(templates[v]){setScenario(templates[v].scenario);setStyleOpening(templates[v].styleOpening);setOneShotAudit(null);setOneShotHistory([]);} }}><option value="custom">Custom scenario</option><option value="establishing">Establishing shot</option><option value="dialogue">Dialogue scene</option><option value="entrance">Character entrance</option><option value="action">Action sequence</option><option value="reaction">Reaction shot</option></select></label>
+              <textarea className="scenario" value={scenario} onChange={(e) => { setScenario(e.target.value); setOneShotAudit(null); setOneShotHistory([]); }} placeholder="Describe the scene, characters, actions, and what should happen..."/>
               <div className="field-foot"><span>Be specific about who does what, where, and in what order.</span><span>{scenario.length} characters</span></div>
               <div className="script-breakdown-actions scenario-split-actions"><button className="director-button" onClick={() => breakScriptIntoScenes(scenario)} disabled={scriptBreakdownBusy || !localStatus.ok || !scenario.trim()}><WandSparkles size={15}/>{scriptBreakdownBusy ? "Dividing scenario into scenes…" : "Automatically divide scenario into scenes"}</button><span>Local Ollama identifies meaningful scene changes. Review the proposed scenes before applying them.</span></div>
               <div className="ai-director-box"><div><b><Sparkles size={15}/> One-Click AI Director</b><p>Analyze your scenario and uploaded images, then automatically fill the production settings, cast, props, geography, shot timeline, camera coverage, continuity and audio.</p></div><button className="director-button" onClick={runAIDirector} disabled={directing || generating || !localStatus.ok || !sceneBreakdownConfirmed}><WandSparkles size={16}/>{directing ? "Building project locally…" : "Auto-build shot plan from confirmed scenes"}</button>{directorStatus && <p className="director-status">{directorStatus}</p>}</div>
@@ -1180,7 +1238,7 @@ export default function App() {
               <div className="section-title"><span className="step">v2.2</span><div><h2>Multi-Scene Film Director</h2><p>Build a connected film sequence. The Story Bible, character identities, and prop rules remain shared across every scene.</p></div></div>
               <div className="script-breakdown-panel">
                 <div className="script-breakdown-heading"><div><b>Script-to-scenes importer</b><small>Turn a screenplay or story outline into an editable scene list using your local Ollama model.</small></div><span className="local-only-tag">LOCAL AI</span></div>
-                <textarea className="script-breakdown-input" value={scriptDraft} onChange={e=>setScriptDraft(e.target.value)} placeholder="Paste your screenplay, episode outline, or story treatment here. Include scene headings if available…"/>
+                <textarea className="script-breakdown-input" value={scriptDraft} onChange={e=>{setScriptDraft(e.target.value);setOneShotAudit(null);setOneShotHistory([]);}} placeholder="Paste your screenplay, episode outline, or story treatment here. Include scene headings if available…"/>
                 <div className="script-breakdown-actions"><button className="director-button" onClick={breakScriptIntoScenes} disabled={scriptBreakdownBusy || !localStatus.ok || !scriptDraft.trim()}><WandSparkles size={15}/>{scriptBreakdownBusy ? "Breaking down script…" : "Analyze & draft scenes"}</button><span>Existing scenes are not changed until you apply the reviewed breakdown.</span></div>
                 {scriptBreakdownStatus && <p className="director-status">{scriptBreakdownStatus}</p>}
                 {scriptBreakdown?.length > 0 && <div className="script-breakdown-preview"><div className="script-breakdown-preview-head"><b>Proposed scene breakdown · {scriptBreakdown.length} scenes</b><div><button className="director-button" onClick={optimizeSceneDivision} disabled={sceneDivisionOptimizing || !localStatus.ok}><WandSparkles size={13}/>{sceneDivisionOptimizing ? "Optimizing scene division…" : "Analyze & improve score to 100"}</button><button className="toolbar-btn" onClick={applyScriptBreakdown}><Check size={13}/> Apply to film timeline</button><button className="toolbar-btn" onClick={()=>{setScriptBreakdown(null);setSceneDivisionOptimization(null);}}>Discard</button></div></div>{sceneDivisionOptimization && <div className="scene-division-score"><div><strong>{sceneDivisionOptimization.score}<small>/100</small></strong><span>Rule-weighted AI audit score · {sceneDivisionOptimization.reached100 ? "All rubric checks passed" : "Best version retained; not yet perfect"}</span></div><p>{sceneDivisionOptimization.audit?.summary}</p><small>Scoring: starts at 100; deducts for critical/high/medium/low findings, incomplete source coverage, chronology uncertainty, and scene-level review failures. The numeric score is computed locally from AI audit classifications, not generated by Ollama. A score of 100 means no reported issues; it is not a guarantee of artistic perfection.</small><div className="scene-division-history">{sceneDivisionOptimization.history?.map((entry,index)=><small key={`${entry.cycle}-${index}`}>{entry.label} · {entry.score}/100 · {entry.findings} finding(s){entry.candidateScore !== undefined ? ` · candidate ${entry.candidateScore}/100` : ""}</small>)}</div>{sceneDivisionOptimization.audit?.findings?.length > 0 && <ul>{sceneDivisionOptimization.audit.findings.map((finding,index)=><li key={index}><b>{finding.severity.toUpperCase()} · {finding.title}:</b> {finding.recommendation}</li>)}</ul>}</div>}{scriptBreakdown.map((scene,index)=><article className="script-scene-preview" key={`${index}-${scene.title}`}><b>{String(index+1).padStart(2,"0")} · {scene.title}</b><small>{scene.location || "Location unspecified"} · {scene.time || "Time unspecified"} · {scene.duration || 8}s</small><p>{scene.description}</p>{scene.transition && <small>Transition: {scene.transition}</small>}</article>)}</div>}
@@ -1197,12 +1255,34 @@ export default function App() {
                 </div>}
               </div>
               <div className={`workflow-gate ${sceneBreakdownConfirmed ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{sceneBreakdownConfirmed ? "Scene breakdown confirmed" : "Scene review required before shot planning"}</b><p>{sceneBreakdownConfirmed ? "The current source text and scene list are confirmed. Editing either will require confirmation again." : "Run the AI Scene Suitability Audit on the current scenario and scene list. Correct major issues, rerun the audit after edits, then confirm."}</p><small>AI shot planning receives this exact scene list and must preserve its order.</small></div><div className="workflow-gate-actions">{sceneBreakdownConfirmed ? <button className="toolbar-btn" onClick={() => { setSceneApprovalFingerprint(""); setApprovedShotFingerprint(""); setWorkflowStatus("Shot approval cleared because scene review was reopened."); setScriptBreakdownStatus("Scene breakdown confirmation withdrawn. Confirm again before shot planning and re-approve the shot sequence."); }}>Reopen scene review</button> : <button className="director-button" onClick={confirmSceneBreakdown} disabled={!sceneAuditIsCurrent || !isSceneAuditEligible({ audit: sceneSuitabilityAudit, currentFingerprint: currentSceneAuditFingerprint })}><Check size={15}/> Confirm reviewed scenes</button>}</div></div>
-              <div className="complete-video-prompt-panel">
-                <div className="scene-editor-head"><h3>Complete video prompt · 30 seconds</h3><span>Combines all individual scene prompts into one continuous master prompt.</span></div>
+              <div className="complete-video-prompt-panel one-shot-panel">
+                <div className="scene-editor-head"><h3>One-shot master prompt · source-first</h3><span>Generates one unified prompt directly from the original scenario. It does not force a 30-second runtime or require every scene prompt first.</span></div>
                 <button className="director-button" onClick={generateCompleteVideoPrompt} disabled={completeVideoPromptBusy || sceneGenerating || !localStatus.ok}>
-                  <WandSparkles size={15}/>{completeVideoPromptBusy ? "Generating complete video prompt…" : "Generate complete 30-second video prompt"}
+                  <WandSparkles size={15}/>{completeVideoPromptBusy ? "Generating one-shot master prompt…" : "Generate one-shot master prompt"}
                 </button>
-                {completeVideoPrompt && <><label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => setCompleteVideoPrompt(e.target.value)} rows={12}/></label><button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(completeVideoPrompt)}><Copy size={14}/> Copy complete video prompt</button></>}
+                {completeVideoPrompt && <>
+                  <label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => { setCompleteVideoPrompt(e.target.value); setOneShotAudit(null); setOneShotVerifyStatus("Prompt edited. Re-run verification before approval."); }} rows={16}/></label>
+                  <div className="scene-generate-row">
+                    <button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(completeVideoPrompt)}><Copy size={14}/> Copy master prompt</button>
+                    {oneShotOriginalPrompt && completeVideoPrompt !== oneShotOriginalPrompt && <button className="toolbar-btn" onClick={() => { setCompleteVideoPrompt(oneShotOriginalPrompt); setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus("Restored the original generated prompt. Re-run verification."); }}>Restore original version</button>}
+                    <button className="director-button" onClick={verifyAndAutoRepairOneShot} disabled={oneShotVerifyBusy || !localStatus.ok}>
+                      <WandSparkles size={14}/>{oneShotVerifyBusy ? "Verifying and repairing…" : "Verify & auto-repair to 100/100"}
+                    </button>
+                  </div>
+                </>}
+                {oneShotVerifyStatus && <p className="director-status">{oneShotVerifyStatus}</p>}
+                {oneShotAudit && <div className="one-shot-audit">
+                  <div className="one-shot-score"><strong>{oneShotAudit.score}/100</strong><span>{oneShotAudit.passed ? "All rubric checks passed" : "Corrections required"}</span></div>
+                  <div className="one-shot-category-grid">{oneShotAudit.categories.map(item => <div className="one-shot-category" key={item.id}>
+                    <div><b>{item.label}</b><span>{item.earned}/{item.weight}</span></div>
+                    <small className={`audit-status-${item.status}`}>{item.status.toUpperCase()}</small>
+                    <p>{item.evidence}</p>
+                    {item.issues?.length > 0 && <ul>{item.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
+                  </div>)}</div>
+                  {oneShotAudit.findings?.length > 0 && <div className="one-shot-findings"><b>Outstanding findings</b>{oneShotAudit.findings.map((finding, i) => <div key={i}><strong>{finding.severity.toUpperCase()} · {finding.category}</strong><p>{finding.issue}</p><small>Correction: {finding.correction}</small></div>)}</div>}
+                  {oneShotAudit.limitations?.length > 0 && <div className="one-shot-limitations"><b>Source limitations</b><ul>{oneShotAudit.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+                  <details className="one-shot-history"><summary>Verification and repair history ({oneShotHistory.length} rounds)</summary>{oneShotHistory.map(item => <div key={item.iteration}><b>Round {item.iteration} · {item.score}/100</b><p>{item.audit.summary}</p></div>)}</details>
+                </div>}
               </div>
               <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => { setActiveSceneId(scene.id); setSceneRepairPreview(null); }}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
               {activeScene && <div className="scene-editor">

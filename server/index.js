@@ -1,6 +1,7 @@
 import { buildPromptContinuityContext } from "../src/prompt-continuity.js";
 import { calculateReadinessScore } from "../src/readiness-score.js";
 import { scoreSceneDivision } from "../src/scene-division-score.js";
+import { calculateOneShotScore } from "../src/one-shot-score.js";
 import express from "express";
 
 const app = express();
@@ -257,6 +258,8 @@ app.post("/api/analyze-scenes", async (req, res) => {
   const selectedModel = String(model || DEFAULT_MODEL).trim();
   const compactScenes = scenes.map((scene, index) => ({ order: index + 1, title: String(scene.title).slice(0, 160), description: String(scene.description).slice(0, 5000), location: String(scene.location || "Unspecified"), time: String(scene.time || "Unspecified"), duration: Number(scene.duration) || 8, costumes: String(scene.costumes || ""), props: String(scene.props || ""), transition: String(scene.transition || "") }));
   const system = `You are a strict screenplay script supervisor. Audit whether scenes faithfully represent the source scenario. Return ONLY JSON: {"overallStatus":"pass|review|fail","summary":"...","scenarioCoverage":"complete|partial|poor","chronology":"consistent|uncertain|inconsistent","sceneReviews":[{"order":1,"title":"...","status":"pass|review|fail","coverage":"...","missingBeats":[],"unsupportedAdditions":[],"continuityConcerns":[]}],"findings":[{"severity":"critical|high|medium|low","category":"coverage|invention|chronology|duplication|continuity|structure","title":"...","evidence":"...","recommendation":"...","sceneOrders":[1]}]}. The scenes provided are exactly ${compactScenes.length}. Return exactly ${compactScenes.length} sceneReviews with unique integer order values 1 through ${compactScenes.length}, one review per scene, and no extras. Keep each review concise: coverage one short sentence, each issue array at most 2 brief entries. Compare important source beats, characters, relationships, actions, outcomes, chronology, and continuity. Identify omissions, inventions, vague filmability, and contradictions. Never invent evidence. Source is authoritative. Use fail for major omissions/contradictions, review for minor ambiguities, pass only when faithful. Treat unspecified facts as unknown.`;
+
+  try {
   let lastAuditError;
   let parsed;
   let normalizedReviews;
@@ -285,14 +288,15 @@ app.post("/api/analyze-scenes", async (req, res) => {
       lastAuditError = err;
     }
   }
-  if (lastAuditError) {
-    const message = `Scene audit could not be validated after 4 attempts: ${lastAuditError.message}`;
-    return res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
-  }
+  if (lastAuditError) throw new Error(`Scene audit could not be validated after 4 attempts: ${lastAuditError.message}`);
   const allowed = new Set(["critical", "high", "medium", "low"]);
   const findings = parsed.findings.slice(0, 60).map(f => ({ severity: allowed.has(f.severity) ? f.severity : "medium", category: String(f.category || "coverage").slice(0, 40), title: String(f.title || "Scene suitability concern").slice(0, 180), evidence: String(f.evidence || "").slice(0, 800), recommendation: String(f.recommendation || "Review this issue against the source.").slice(0, 800), sceneOrders: Array.isArray(f.sceneOrders) ? f.sceneOrders.filter(n => Number.isInteger(n) && n >= 1 && n <= compactScenes.length).slice(0, 10) : [] }));
   const status = ["pass", "review", "fail"].includes(parsed.overallStatus) ? parsed.overallStatus : "review";
   res.json({ overallStatus: status, summary: String(parsed.summary || "Review the scene findings before confirmation."), scenarioCoverage: ["complete", "partial", "poor"].includes(parsed.scenarioCoverage) ? parsed.scenarioCoverage : "partial", chronology: ["consistent", "uncertain", "inconsistent"].includes(parsed.chronology) ? parsed.chronology : "uncertain", sceneReviews: normalizedReviews.map((r, i) => ({ order: i + 1, title: String(r.title || compactScenes[i].title), status: ["pass", "review", "fail"].includes(r.status) ? r.status : "review", coverage: String(r.coverage || "No coverage explanation returned."), missingBeats: Array.isArray(r.missingBeats) ? r.missingBeats.slice(0, 12).map(x => String(x).slice(0, 300)) : [], unsupportedAdditions: Array.isArray(r.unsupportedAdditions) ? r.unsupportedAdditions.slice(0, 12).map(x => String(x).slice(0, 300)) : [], continuityConcerns: Array.isArray(r.continuityConcerns) ? r.continuityConcerns.slice(0, 12).map(x => String(x).slice(0, 300)) : [] })), findings, model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "Scene suitability analysis failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
 });
 
 app.post("/api/story-bible", async (req, res) => {
@@ -797,6 +801,142 @@ Rules:
     const message = error.message || "Local image analysis or prompt generation failed.";
     const status = /not found|pull model/i.test(message) ? 400 : 502;
     res.status(status).json({ error: message });
+  }
+});
+
+app.post("/api/one-shot/generate", async (req, res) => {
+  const { originalScenario, scenes = [], style = "Cinematic realism", aspect = "16:9", model } = req.body || {};
+  const source = String(originalScenario || "").trim();
+  if (!source) return res.status(400).json({ error: "Provide the original scenario before generating a one-shot prompt." });
+  if (source.length > 30000) return res.status(413).json({ error: "Original scenario exceeds 30,000 characters. Split the episode or shorten the source." });
+  if (!Array.isArray(scenes) || scenes.length > 30) return res.status(400).json({ error: "Scene context must contain no more than 30 scenes." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const compactScenes = scenes.map((scene, index) => ({
+    order: index + 1,
+    title: String(scene?.title || ""),
+    description: String(scene?.description || ""),
+    location: String(scene?.location || ""),
+    time: String(scene?.time || ""),
+    durationEstimateSeconds: Number(scene?.duration) || null,
+    costumes: String(scene?.costumes || ""),
+    props: String(scene?.props || ""),
+    transition: String(scene?.transition || "")
+  }));
+  const system = `You are a senior screenplay-faithful AI video prompt engineer specializing in MiniMax H3. Create ONE unified master video-generation prompt from the ORIGINAL SCENARIO. This means one master prompt for the whole story, not necessarily one uninterrupted camera take.
+SOURCE AUTHORITY:
+- The original scenario is the sole authority for plot, characters, actions, dialogue, chronology, locations, and props.
+- Scene notes and existing per-scene prompts are optional secondary context. They may clarify production interpretation but must never override or silently alter the original scenario.
+- If the original says the screenplay is novel-style and has no storyboard, do not claim camera angles, shot list, or exact duration came from an approved storyboard.
+- Do not force a 30-second duration. If no target duration is explicitly supplied, do not invent an exact total runtime. You may recommend a practical estimated runtime, clearly label it as an editorial estimate, and never compress dialogue/actions to fit.
+- Preserve every meaningful story beat, every named character, all supplied dialogue verbatim, character appearance, wardrobe, prop identity/ownership, location, and ending hook.
+- Never invent plot events, dialogue, supernatural effects, characters, locations, props, or outcomes.
+- Where technical details are unspecified, make restrained production recommendations and label them as production choices rather than source facts.
+- Resolve contradictions by following the original scenario and list unresolved ambiguities in a short "Production notes / unresolved source gaps" section. Do not silently guess.
+OUTPUT:
+Write a single complete, coherent, copy-ready prompt with headings for story and action progression, character identity locks, environment/prop continuity, cinematic direction, dialogue/audio, negative constraints, and final validation. Include a chronological beat sequence that covers the entire source. Keep the prompt detailed enough for production but avoid duplicating the same instructions. Use the source language for dialogue exactly; for Chinese dialogue, retain Chinese characters. Spoken language should match the source. The result must be one master prompt, not separate independent prompts.`;
+  try {
+    const prompt = await ollamaChat({
+      model: selectedModel,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify({
+          original_scenario_verbatim: source,
+          optional_scene_context_not_authoritative: compactScenes,
+          visual_style_preference: style,
+          aspect_ratio_preference: aspect,
+          instruction: "Create the master prompt from the original scenario. Do not assume a fixed runtime or storyboard exists."
+        }, null, 2) }
+      ],
+      options: { temperature: 0.25 },
+      keep_alive: "5m"
+    });
+    res.json({ prompt: prompt.trim(), model: selectedModel, provider: "ollama", sourceCharacters: source.length, sceneContextCount: compactScenes.length });
+  } catch (error) {
+    const message = error.message || "One-shot prompt generation failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
+app.post("/api/one-shot/verify", async (req, res) => {
+  const { originalScenario, prompt, model } = req.body || {};
+  const source = String(originalScenario || "").trim();
+  const candidate = String(prompt || "").trim();
+  if (!source || !candidate) return res.status(400).json({ error: "Both the original scenario and candidate one-shot prompt are required." });
+  if (source.length > 30000 || candidate.length > 60000) return res.status(413).json({ error: "Scenario or prompt is too long for one verification request." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const system = `You are an adversarial but fair screenplay-to-video-prompt compliance auditor. Compare the candidate prompt against the original scenario. Do not rewrite the prompt. Return ONLY valid JSON:
+{"summary":"...","categories":[{"id":"source_fidelity|character_consistency|chronology_actions|environment_props|camera_direction|timing_transitions|dialogue_audio|h3_suitability","status":"pass|partial|fail","evidence":"specific evidence from source and candidate","issues":["specific actionable defect"]}],"findings":[{"severity":"critical|high|medium|low","category":"...","issue":"specific defect","correction":"specific repair","sourceEvidence":"short source evidence"}],"limitations":["genuine limitation or missing source detail"]}.
+Return exactly eight category entries, one per required id, no duplicates. The server calculates the score; do not output a score.
+RUBRIC:
+source_fidelity: all essential beats and source facts retained; no unsupported plot changes.
+character_consistency: named characters' age/appearance/wardrobe/accessories and roles remain stable.
+chronology_actions: every action and outcome appears in correct order with physically plausible continuity.
+environment_props: locations, time of day, prop identity, ownership, handling and state are consistent.
+camera_direction: cinematic guidance is usable and does not contradict source; if source has no storyboard, reasonable production choices are allowed when not falsely presented as source-approved.
+timing_transitions: no impossible compression, missing beats, unsupported exact runtime, or contradictory transitions. If source provides no duration, a clearly labeled estimate is acceptable.
+dialogue_audio: dialogue is preserved verbatim, assigned to correct speaker, and language/audio guidance does not alter it.
+h3_suitability: one coherent master prompt, actionable video-generation instructions, clear continuity/negative constraints, no fake claims about unsupported model parameters.
+STATUS RULES:
+pass only when the category is fully satisfied and issues is empty. partial when a non-critical weakness or unverifiable detail remains. fail for a material contradiction, omission, or unsupported addition. If no storyboard/timing exists in source, do NOT automatically fail; judge whether candidate transparently treats technical choices as recommendations. Cite concise exact evidence from the supplied texts, never invent evidence. Put all material defects in findings. If any finding exists, at least one relevant category must be partial or fail.`;
+  try {
+    const raw = await ollamaChat({
+      model: selectedModel,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify({ original_scenario: source, candidate_one_shot_prompt: candidate }, null, 2) }
+      ],
+      options: { temperature: 0.1 },
+      keep_alive: "5m",
+      format: "json"
+    });
+    let parsed;
+    try { parsed = JSON.parse(raw.replace(/^\u0060{3}(?:json)?\s*/i, "").replace(/\s*\u0060{3}$/, "")); }
+    catch { throw new Error("The verifier returned invalid JSON. Try again or choose a stronger local model."); }
+    const expected = ["source_fidelity", "character_consistency", "chronology_actions", "environment_props", "camera_direction", "timing_transitions", "dialogue_audio", "h3_suitability"];
+    if (!Array.isArray(parsed.categories) || parsed.categories.length !== expected.length ||
+        !Array.isArray(parsed.findings) ||
+        new Set(parsed.categories.map(item => item?.id)).size !== expected.length ||
+        expected.some(id => !parsed.categories.some(item => item.id === id))) {
+      throw new Error("The verifier did not return exactly eight unique required rubric categories. Retry verification.");
+    }
+    const result = calculateOneShotScore(parsed);
+    res.json({ ...result, model: selectedModel, provider: "ollama", verifiedAt: new Date().toISOString() });
+  } catch (error) {
+    const message = error.message || "One-shot prompt verification failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
+app.post("/api/one-shot/repair", async (req, res) => {
+  const { originalScenario, prompt, audit, model } = req.body || {};
+  const source = String(originalScenario || "").trim();
+  const candidate = String(prompt || "").trim();
+  if (!source || !candidate || !audit) return res.status(400).json({ error: "Original scenario, candidate prompt, and verification findings are required." });
+  if (source.length > 30000 || candidate.length > 60000) return res.status(413).json({ error: "Scenario or prompt is too long for one repair request." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const system = `You are a precision prompt-repair editor. Repair the candidate master video prompt using ONLY the supplied original scenario and verification findings.
+Rules:
+- Preserve every original story fact, all exact dialogue, chronological order, character descriptions, costumes, props, locations, and ending.
+- Fix every listed issue and only make changes supported by the original source.
+- Do not add plot, dialogue, characters, locations, props, actions, powers, or outcomes.
+- Do not invent exact duration or claim an unprovided storyboard exists. Label any technical direction not specified in source as a production recommendation.
+- Keep one unified master prompt, not a set of independent scene prompts.
+- Do not claim the prompt has passed; the independent verifier will score it again.
+- Output ONLY the complete revised prompt, no explanation or markdown code fences.`;
+  try {
+    const revised = await ollamaChat({
+      model: selectedModel,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify({ original_scenario: source, candidate_prompt: candidate, required_repairs: audit.findings || [], category_reviews: audit.categories || [], previous_summary: audit.summary || "" }, null, 2) }
+      ],
+      options: { temperature: 0.15 },
+      keep_alive: "5m"
+    });
+    res.json({ prompt: revised.trim(), model: selectedModel, provider: "ollama" });
+  } catch (error) {
+    const message = error.message || "One-shot prompt repair failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
   }
 });
 
