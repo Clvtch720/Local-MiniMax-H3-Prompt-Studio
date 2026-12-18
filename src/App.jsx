@@ -270,6 +270,7 @@ export default function App() {
   const [oneShotHistory, setOneShotHistory] = useState([]);
   const [oneShotVerifyBusy, setOneShotVerifyBusy] = useState(false);
   const [oneShotVerifyStatus, setOneShotVerifyStatus] = useState("");
+  const [oneShotApprovedFingerprint, setOneShotApprovedFingerprint] = useState("");
   const [videoFile, setVideoFile] = useState(null);
   const [videoOutputAudit, setVideoOutputAudit] = useState(null);
   const [videoOutputBusy, setVideoOutputBusy] = useState(false);
@@ -537,7 +538,7 @@ export default function App() {
     if (!originalScenario) { setSceneStatus("Add the original scenario or screenplay before generating the one-shot prompt."); return; }
     setCompleteVideoPromptBusy(true);
     setSceneStatus("Generating one unified master prompt directly from the original scenario…");
-    setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus("");
+    setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus(""); setOneShotApprovedFingerprint("");
     try {
       const response = await fetch("/api/one-shot/generate", {
         method: "POST",
@@ -547,6 +548,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "One-shot prompt generation failed.");
       setCompleteVideoPrompt(data.prompt || "");
+      setOneShotApprovedFingerprint("");
       setOneShotOriginalPrompt(data.prompt || "");
       setSceneStatus("Unified one-shot master prompt generated from the original scenario. Run independent verification before production.");
     } catch (error) {
@@ -579,6 +581,7 @@ export default function App() {
         setOneShotHistory([...history]);
         setOneShotAudit(audit);
         setCompleteVideoPrompt(candidate);
+        setOneShotApprovedFingerprint("");
         if (audit.passed && audit.score === 100) {
           setOneShotVerifyStatus(`PASS · 100/100 achieved after ${round} repair round(s). Source-compliance checks passed; visual video quality still requires a generation test.`);
           return;
@@ -763,6 +766,7 @@ export default function App() {
         setFreeVideoStatus("The selected node mapping does not match the detected FreeVideoGenerate text input. Reload the workflow to restore its automatic mapping."); return;
       }
     } catch (error) { setFreeVideoStatus(error.message); return; }
+    if (!oneShotAudit?.passed || oneShotAudit.score !== 100 || oneShotApprovedFingerprint !== `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}`) { setFreeVideoStatus("Production is locked. Verify the current one-shot prompt to 100/100 and explicitly approve it before submitting to FreeVideo."); return; }
     if (!freeVideoNodeId.trim()) { setFreeVideoStatus("Load a valid FreeVideo API workflow first."); return; }
     setFreeVideoBusySegment(segment.id); setFreeVideoStatus(`Submitting ${segment.id} to FreeVideo…`);
     try {
@@ -1505,7 +1509,7 @@ export default function App() {
                   <WandSparkles size={15}/>{completeVideoPromptBusy ? "Generating one-shot master prompt…" : "Generate one-shot master prompt"}
                 </button>
                 {completeVideoPrompt && <>
-                  <label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => { setCompleteVideoPrompt(e.target.value); setOneShotAudit(null); setVideoOutputAudit(null); setVideoOutputStatus("Master prompt edited. Re-run generated-video verification."); setOneShotVerifyStatus("Prompt edited. Re-run verification before approval."); }} rows={16}/></label>
+                  <label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => { setCompleteVideoPrompt(e.target.value); setOneShotAudit(null); setOneShotApprovedFingerprint(""); setVideoOutputAudit(null); setVideoOutputStatus("Master prompt edited. Re-run generated-video verification."); setOneShotVerifyStatus("Prompt edited. Re-run verification before approval."); }} rows={16}/></label>
                   <div className="scene-generate-row">
                     <button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(completeVideoPrompt)}><Copy size={14}/> Copy master prompt</button>
                     {oneShotOriginalPrompt && completeVideoPrompt !== oneShotOriginalPrompt && <button className="toolbar-btn" onClick={() => { setCompleteVideoPrompt(oneShotOriginalPrompt); setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus("Restored the original generated prompt. Re-run verification."); }}>Restore original version</button>}
@@ -1526,6 +1530,7 @@ export default function App() {
                   {oneShotAudit.findings?.length > 0 && <div className="one-shot-findings"><b>Outstanding findings</b>{oneShotAudit.findings.map((finding, i) => <div key={i}><strong>{finding.severity.toUpperCase()} · {finding.category}</strong><p>{finding.issue}</p><small>Correction: {finding.correction}</small></div>)}</div>}
                   {oneShotAudit.limitations?.length > 0 && <div className="one-shot-limitations"><b>Source limitations</b><ul>{oneShotAudit.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
                   <details className="one-shot-history"><summary>Verification and repair history ({oneShotHistory.length} rounds)</summary>{oneShotHistory.map(item => <div key={item.iteration}><b>Round {item.iteration} · {item.score}/100</b><p>{item.audit.summary}</p></div>)}</details>
+                  <div className={`workflow-gate ${oneShotApprovedFingerprint === `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}` ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{oneShotApprovedFingerprint === `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}` ? "One-shot prompt approved" : "Production approval required"}</b><p>{oneShotAudit.passed && oneShotAudit.score === 100 ? "All prompt checks passed. Explicit approval is required before production submission." : "FreeVideo submission remains locked until the current prompt reaches 100/100."}</p></div><div className="workflow-gate-actions"><button className="director-button" onClick={() => { const fingerprint = `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}`; if (!oneShotAudit?.passed || oneShotAudit.score !== 100) return; setOneShotApprovedFingerprint(fingerprint); setOneShotVerifyStatus("Approved: this exact scenario and prompt are unlocked for production. Any edit requires re-verification and approval."); }} disabled={!oneShotAudit?.passed || oneShotAudit.score !== 100 || oneShotVerifyBusy || oneShotApprovedFingerprint === `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}`}><Check size={14}/> Approve 100/100 prompt</button></div></div>
                 </div>}
                 <div className="video-output-review">
                   <div className="video-output-heading"><Film size={17}/><div><b>Generated video output verification</b><small>Compare the actual rendered video with the original scenario and approved master prompt.</small></div></div>

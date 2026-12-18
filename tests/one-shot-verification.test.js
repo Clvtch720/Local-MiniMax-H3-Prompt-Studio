@@ -74,3 +74,42 @@ test("server entrypoint passes Node's package-aware syntax check", async () => {
   const result = spawnSync(process.execPath, ["--check", serverPath], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
+
+
+test("one-shot generation requires global positive, negative, realism, consistency and smoothness sections", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /GLOBAL POSITIVE PROMPT/);
+  assert.match(server, /GLOBAL NEGATIVE PROMPT/);
+  assert.match(server, /Smoothness rules must preserve action anticipation/);
+  assert.match(server, /physically plausible weight\/gravity\/contact/);
+});
+
+test("FreeVideo correction submission is blocked until the exact current prompt is approved at 100/100", () => {
+  const app = fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /Production is locked\. Verify the current one-shot prompt to 100\/100/);
+  assert.match(app, /Approve 100\/100 prompt/);
+  assert.match(app, /oneShotApprovedFingerprint !==/);
+});
+
+
+test("semantic verifier audits source-fact ledger and state continuity rather than keyword presence", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /Build a private source-fact ledger/);
+  assert.match(server, /Check chronology as state transitions/);
+  assert.match(server, /who is where, which hand holds each prop/);
+  assert.match(server, /Never award pass solely because headings or keywords exist/);
+});
+
+test("verifier checks positive-negative conflicts and camera-motion incompatibilities", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /Check positive\/negative conflicts at the same scope/);
+  assert.match(server, /locked-off camera and continuous tracking/);
+  assert.match(server, /anticipation\/contact\/follow-through/);
+});
+
+test("repair instructions preserve source actions and repair continuity conflicts", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /Repair chronology as explicit state transitions/);
+  assert.match(server, /preserving source-required actions and effects/);
+  assert.match(server, /Preserve exact dialogue and speaker attribution/);
+});

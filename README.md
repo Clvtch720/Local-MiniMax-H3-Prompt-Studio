@@ -464,3 +464,7 @@ Save reusable continuity checkpoints for a production: character and prop maps, 
 ## v2.27.0 — Layered realism and consistency prompts
 
 Scene prompt generation now combines editable project-wide positive and negative rules with per-scene positive and negative instructions. The final unified prompt is assembled in a fixed order and sent through the existing FreeVideo prompt input. Rules are saved with browser drafts and project JSON. See `docs/PROMPT_LAYER_SYSTEM_STANDARD.md`.
+
+
+### v2.28.0 — One-shot prompt quality and approval gate
+One-shot generation now requires explicit global positive and negative rules plus realism, physical plausibility, character/wardrobe/prop/environment continuity, smooth motion and temporal stability instructions. Independent verification and auto-repair check these requirements. FreeVideo production submission requires a 100/100 audit and explicit approval of the exact current scenario/prompt pair; editing either invalidates approval.

@@ -1,4 +1,16 @@
+## 2.29.0
+- Strengthened one-shot verification with source-fact ledger, semantic contradiction review, action/prop state continuity, dialogue attribution, and camera/motion conflict checks.
+- Improved repair instructions to resolve conflicts without changing source-required events.
+
 # Changelog
+
+## 2.28.0
+- Strengthened one-shot prompt generation with explicit global positive and negative prompt sections.
+- Added required photorealism, physical plausibility, identity/wardrobe/prop/environment locks, smooth motion, temporal stability and transition continuity rules.
+- Expanded independent verification and repair instructions to audit these requirements.
+- Added explicit 100/100 approval gate bound to the exact scenario and prompt; edits invalidate approval.
+- FreeVideo correction submission is blocked until the current one-shot prompt passes 100/100 and is explicitly approved.
+
 
 ## 2.26.0 — FreeVideo project continuity manager
 - Added project-level continuity checkpoints containing character and prop maps, Story Bible facts, approved master prompt, reference-image metadata, and FreeVideoGenerate settings.
