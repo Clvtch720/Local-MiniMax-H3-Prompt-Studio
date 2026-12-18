@@ -58,6 +58,7 @@ MiniMax H3 Prompt Studio is a pre-production planning and prompt-authoring tool.
 - Character and visual identity reference audits using a local Ollama vision model.
 - Shot-sequence intelligence review, storyboard planning exports, and production dossier generation.
 - Scene confirmation and shot-sequence approval gates.
+- Source-first one-shot master prompt generation, eight-category independent verification, evidence-based scoring, bounded iterative auto-repair, and saved verification history.
 
 The complete historical feature notes supplied with the project are preserved in [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md).
 
@@ -216,6 +217,20 @@ The approval fingerprint covers the source scenario and screenplay text, duratio
 
 Project saving and project JSON backup remain available for drafts. A non-timeline prompt draft is not an approved shot-sequence handoff.
 
+## One-shot master prompt verification (v2.21.0)
+
+The One-shot master prompt panel generates one unified master prompt directly from the original scenario. It does not require every individual scene prompt to exist and does not force the story into a 30-second duration. Existing scene notes are secondary context; the original scenario remains authoritative.
+
+After generation, choose **Verify & auto-repair to 100/100**. The workflow:
+1. Audits the prompt against the original source using eight weighted categories.
+2. Calculates the score locally from the verifier's structured pass/partial/fail classifications; the model does not choose its own numeric score.
+3. Lists evidence, defects, and specific corrections.
+4. Repairs the prompt using only source-supported facts, then independently verifies it again.
+5. Stops at 100/100 or after five repair rounds, or earlier if the repair model cannot make a meaningful change.
+6. Saves the original generated prompt, latest candidate, score, and iteration history in the project draft.
+
+A 100/100 score means the prompt passed the defined source-compliance checklist. It is not proof that a generated video will be visually perfect. Actual model output must still be generated and inspected by a human. If the source lacks a storyboard or duration, the system must not pretend those details were approved source facts.
+
 ## Continuity and AI review
 
 The application includes continuity records and review helpers for:
@@ -326,6 +341,13 @@ Check browser localStorage and IndexedDB availability. Restore from a project JS
 - A full dependency installation and browser end-to-end run must be performed on the target computer before production use. Do not infer a successful build from static checks alone.
 
 ## Version history
+
+### 2.21.0
+- Adds source-first one-shot master prompt generation without forced 30-second compression or a requirement to generate every scene prompt first.
+- Adds eight-category prompt verification, deterministic local scoring, evidence-backed findings, and up to five iterative repair rounds.
+- Persists prompt versions and verification history in project drafts and exports.
+
+
 
 ### v2.9.4 — Browser draft persistence hardening
 

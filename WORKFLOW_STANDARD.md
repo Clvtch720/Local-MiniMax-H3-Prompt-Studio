@@ -119,3 +119,12 @@ Production exports must reflect approved shot data and identify project/version.
 - [x] Documentation accurately states implemented gates and limitations.
 - [x] Automated workflow rule and UI-integration assertions run with `npm test`.
 - [x] Prompt provenance distinguishes draft, user-edited, current approved, and stale timeline output.
+
+
+## One-shot master prompt verification (v2.21.0)
+
+For users who want one unified prompt from an original screenplay or scenario, use the One-shot master prompt panel. Generate directly from the original source; do not require all individual scene prompts to exist and do not impose a fixed runtime unless the user supplied one.
+
+The source remains authoritative for plot, dialogue, characters, chronology, locations, props, and ending. Technical camera and timing recommendations must be labeled as production choices when no approved storyboard or duration exists.
+
+Run the eight-category verification rubric and use the locally calculated score. Repair only source-supported findings, then verify again. The application stops at a genuine 100/100, after five repair rounds, or when no meaningful repair can be made. A text score is not a guarantee of generated-video fidelity; visual and audio output still needs human inspection. See `docs/ONE_SHOT_VERIFICATION_STANDARD.md`.
