@@ -128,3 +128,10 @@ For users who want one unified prompt from an original screenplay or scenario, u
 The source remains authoritative for plot, dialogue, characters, chronology, locations, props, and ending. Technical camera and timing recommendations must be labeled as production choices when no approved storyboard or duration exists.
 
 Run the eight-category verification rubric and use the locally calculated score. Repair only source-supported findings, then verify again. The application stops at a genuine 100/100, after five repair rounds, or when no meaningful repair can be made. A text score is not a guarantee of generated-video fidelity; visual and audio output still needs human inspection. See `docs/ONE_SHOT_VERIFICATION_STANDARD.md`.
+
+
+## Generated video output verification (v2.22.0)
+
+After the approved one-shot master prompt has been rendered, users may upload the generated video to the output-review panel. The browser samples up to 10 frames from the local video and sends those frame images, the original scenario, and the approved prompt to the configured Ollama vision model. The server validates the payload and calculates a deterministic score across eight visual categories.
+
+A 100/100 score applies only to the sampled visual frames. It is not a full-video certificate and does not verify dialogue, audio, music, lip synchronization, exact motion between samples, or unsampled events. Uncertain categories must be marked partial; missing categories default to failure. Human review of the complete render remains required. See `docs/VIDEO_OUTPUT_VERIFICATION_STANDARD.md`.
