@@ -376,7 +376,7 @@ Earlier releases and detailed feature notes (v2.5 through v1.0) are preserved in
 
 ## Additional documentation
 
-- [`docs/WORKFLOW_STANDARD.md`](docs/WORKFLOW_STANDARD.md) — binding production workflow and acceptance criteria.
+- [`WORKFLOW_STANDARD.md`](WORKFLOW_STANDARD.md) — binding production workflow and acceptance criteria.
 - [`docs/WORKFLOW_COMPLIANCE_AUDIT.md`](docs/WORKFLOW_COMPLIANCE_AUDIT.md) — source-code audit of the current gates and their limitations.
 - [`docs/WORKFLOW_TEST_REPORT.md`](docs/WORKFLOW_TEST_REPORT.md) — automated test results and checks that still require a Windows/browser run.
 - [`docs/FEATURE_HISTORY_SOURCE.md`](docs/FEATURE_HISTORY_SOURCE.md) — historical README content supplied for this upgrade.

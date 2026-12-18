@@ -1,6 +1,6 @@
 # Historical feature documentation supplied with the project
 
-> This file preserves the README content supplied for the documentation upgrade. The current installation, workflow, and enforcement instructions are maintained in the root `README.md` and `docs/WORKFLOW_STANDARD.md`. Where older instructions conflict with the v2.9.2 workflow standard, the current standard takes precedence.
+> This file preserves the README content supplied for the documentation upgrade. The current installation, workflow, and enforcement instructions are maintained in the root `README.md` and `WORKFLOW_STANDARD.md`. Where older instructions conflict with the v2.9.2 workflow standard, the current standard takes precedence.
 
 # MiniMax H3 Prompt Studio v2.9
 ## v2.9 — Visual storyboard contact sheet

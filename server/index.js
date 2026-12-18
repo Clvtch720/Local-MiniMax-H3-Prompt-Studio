@@ -285,15 +285,14 @@ app.post("/api/analyze-scenes", async (req, res) => {
       lastAuditError = err;
     }
   }
-  if (lastAuditError) throw new Error(`Scene audit could not be validated after 4 attempts: ${lastAuditError.message}`);
+  if (lastAuditError) {
+    const message = `Scene audit could not be validated after 4 attempts: ${lastAuditError.message}`;
+    return res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
   const allowed = new Set(["critical", "high", "medium", "low"]);
   const findings = parsed.findings.slice(0, 60).map(f => ({ severity: allowed.has(f.severity) ? f.severity : "medium", category: String(f.category || "coverage").slice(0, 40), title: String(f.title || "Scene suitability concern").slice(0, 180), evidence: String(f.evidence || "").slice(0, 800), recommendation: String(f.recommendation || "Review this issue against the source.").slice(0, 800), sceneOrders: Array.isArray(f.sceneOrders) ? f.sceneOrders.filter(n => Number.isInteger(n) && n >= 1 && n <= compactScenes.length).slice(0, 10) : [] }));
   const status = ["pass", "review", "fail"].includes(parsed.overallStatus) ? parsed.overallStatus : "review";
   res.json({ overallStatus: status, summary: String(parsed.summary || "Review the scene findings before confirmation."), scenarioCoverage: ["complete", "partial", "poor"].includes(parsed.scenarioCoverage) ? parsed.scenarioCoverage : "partial", chronology: ["consistent", "uncertain", "inconsistent"].includes(parsed.chronology) ? parsed.chronology : "uncertain", sceneReviews: normalizedReviews.map((r, i) => ({ order: i + 1, title: String(r.title || compactScenes[i].title), status: ["pass", "review", "fail"].includes(r.status) ? r.status : "review", coverage: String(r.coverage || "No coverage explanation returned."), missingBeats: Array.isArray(r.missingBeats) ? r.missingBeats.slice(0, 12).map(x => String(x).slice(0, 300)) : [], unsupportedAdditions: Array.isArray(r.unsupportedAdditions) ? r.unsupportedAdditions.slice(0, 12).map(x => String(x).slice(0, 300)) : [], continuityConcerns: Array.isArray(r.continuityConcerns) ? r.continuityConcerns.slice(0, 12).map(x => String(x).slice(0, 300)) : [] })), findings, model: selectedModel, provider: "ollama" });
-  } catch (error) {
-    const message = error.message || "Scene suitability analysis failed.";
-    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
-  }
 });
 
 app.post("/api/story-bible", async (req, res) => {
