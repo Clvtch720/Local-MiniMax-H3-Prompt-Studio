@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.25.0 — Native FreeVideo workflow detection
+- Updated the connector to recognize FreeVideo's native `FreeVideoGenerate` node and its `text` input rather than asking users to guess a generic prompt node.
+- Detects the node in both visual workflow JSON (`nodes[]`) and API-format workflow JSON (node map).
+- Visual workflow exports are identified for inspection but explicitly blocked from queue submission; API-format export is required by ComfyUI's `/prompt` endpoint.
+- Automatically fills the FreeVideo node ID and `text` input mapping when an API workflow is loaded.
+- Server validates the FreeVideo node and refuses to modify unrelated nodes or inputs.
+- Adds regression tests proving width, height, duration, seed and media links are preserved while only `FreeVideoGenerate.text` changes.
+
 ## 2.23.0
 - Added AI video correction planning from verified output findings.
 - Groups timestamped defects into bounded segment-level regeneration windows and creates editable replacement prompts.

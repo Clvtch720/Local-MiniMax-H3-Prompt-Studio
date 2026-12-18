@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { createSceneFingerprint, isSceneBreakdownConfirmed, isSceneAuditEligible, createShotFingerprint, validateShotSequence, isShotSequenceLocked, canUseProductionHandoff } from "./workflow-gates.js";
 import { buildPromptContinuityContext } from "./prompt-continuity.js";
+import { inspectFreeVideoWorkflow } from "./freevideo-integration.js";
 import {
   Sparkles, ImagePlus, Film, Copy, RefreshCw, Trash2, Upload,
   ChevronDown, Clapperboard, Users, Building2, Package, Camera,
@@ -274,6 +275,7 @@ export default function App() {
   const [videoCorrectionStatus, setVideoCorrectionStatus] = useState("");
   const [freeVideoUrl, setFreeVideoUrl] = useState("http://127.0.0.1:8188");
   const [freeVideoWorkflowText, setFreeVideoWorkflowText] = useState("");
+  const [freeVideoWorkflowInfo, setFreeVideoWorkflowInfo] = useState(null);
   const [freeVideoNodeId, setFreeVideoNodeId] = useState("");
   const [freeVideoInputName, setFreeVideoInputName] = useState("text");
   const [freeVideoConnection, setFreeVideoConnection] = useState(null);
@@ -705,6 +707,24 @@ export default function App() {
     setVideoCorrectionStatus("All segment prompts copied. Paste each prompt into your external video generator and render only the indicated segment.");
   }
 
+  async function loadFreeVideoWorkflowFile(file) {
+    if (!file) return;
+    try {
+      const value = await file.text();
+      const workflow = JSON.parse(value);
+      const info = inspectFreeVideoWorkflow(workflow);
+      setFreeVideoWorkflowText(value);
+      setFreeVideoWorkflowInfo(info);
+      setFreeVideoNodeId(info.nodeId);
+      setFreeVideoInputName(info.inputName);
+      setFreeVideoStatus(info.message);
+    } catch (error) {
+      setFreeVideoWorkflowText("");
+      setFreeVideoWorkflowInfo(null);
+      setFreeVideoStatus(error.message || "Could not inspect this workflow JSON.");
+    }
+  }
+
   async function checkFreeVideoConnection() {
     setFreeVideoBusy(true); setFreeVideoStatus("Checking local FreeVideo / ComfyUI connection…");
     try {
@@ -722,7 +742,14 @@ export default function App() {
     let workflow;
     try { workflow = JSON.parse(freeVideoWorkflowText); }
     catch { setFreeVideoStatus("The workflow JSON is not valid. Export an API-format workflow from ComfyUI and load it here."); return; }
-    if (!freeVideoNodeId.trim()) { setFreeVideoStatus("Enter the prompt text node ID from your API-format workflow."); return; }
+    try {
+      const info = inspectFreeVideoWorkflow(workflow);
+      if (!info.canSubmit) { setFreeVideoStatus(info.message); return; }
+      if (String(info.nodeId) !== String(freeVideoNodeId).trim() || info.inputName !== (freeVideoInputName.trim() || "text")) {
+        setFreeVideoStatus("The selected node mapping does not match the detected FreeVideoGenerate text input. Reload the workflow to restore its automatic mapping."); return;
+      }
+    } catch (error) { setFreeVideoStatus(error.message); return; }
+    if (!freeVideoNodeId.trim()) { setFreeVideoStatus("Load a valid FreeVideo API workflow first."); return; }
     setFreeVideoBusySegment(segment.id); setFreeVideoStatus(`Submitting ${segment.id} to FreeVideo…`);
     try {
       const response = await fetch("/api/freevideo/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ baseUrl: freeVideoUrl, workflow, nodeId: freeVideoNodeId.trim(), inputName: freeVideoInputName.trim() || "text", promptText: segment.replacementPrompt }) });
@@ -1487,13 +1514,14 @@ export default function App() {
                             <label className="field"><span>Prompt node ID</span><input value={freeVideoNodeId} onChange={event => setFreeVideoNodeId(event.target.value)} placeholder="e.g. 12" /></label>
                             <label className="field"><span>Prompt input name</span><input value={freeVideoInputName} onChange={event => setFreeVideoInputName(event.target.value)} placeholder="text" /></label>
                           </div>
-                          <label className="video-file-picker"><Upload size={14}/><span>{freeVideoWorkflowText ? "API workflow loaded — choose another JSON to replace" : "Load ComfyUI API-format workflow JSON"}</span><input type="file" accept="application/json,.json" onChange={async event => { const file = event.target.files?.[0]; if (!file) return; try { const value = await file.text(); JSON.parse(value); setFreeVideoWorkflowText(value); setFreeVideoStatus(`Loaded API workflow: ${file.name}`); } catch { setFreeVideoStatus("Could not parse workflow JSON. Use ComfyUI API-format export."); } }} /></label>
+                          <label className="video-file-picker"><Upload size={14}/><span>{freeVideoWorkflowText ? "FreeVideo workflow loaded — choose another JSON to replace" : "Load FreeVideo workflow JSON"}</span><input type="file" accept="application/json,.json" onChange={event => loadFreeVideoWorkflowFile(event.target.files?.[0])} /></label>
+                          {freeVideoWorkflowInfo && <small className={`freevideo-workflow-loaded ${freeVideoWorkflowInfo.canSubmit ? "" : "workflow-warning"}`}>{freeVideoWorkflowInfo.message} {freeVideoWorkflowInfo.canSubmit ? "API format · ready for submission" : "Visual format · API export required"}</small>}
                           {freeVideoWorkflowText && <small className="freevideo-workflow-loaded">API workflow loaded · {Math.round(freeVideoWorkflowText.length / 1024)} KB</small>}
                           <div className="video-output-actions"><button className="director-button" onClick={checkFreeVideoConnection} disabled={freeVideoBusy}><RefreshCw size={14}/>{freeVideoBusy ? "Checking…" : "Check FreeVideo connection"}</button><span>{freeVideoConnection ? "Local ComfyUI API reachable" : "Not connected yet"}</span></div>
                           {freeVideoStatus && <p className="director-status">{freeVideoStatus}</p>}
                           {freeVideoConnection && <small className="freevideo-workflow-loaded">Connection OK · {freeVideoConnection.queue?.queue_running?.length || 0} running · {freeVideoConnection.queue?.queue_pending?.length || 0} queued</small>}
                           {freeVideoJobs.length > 0 && <div className="freevideo-jobs"><b>Submitted H3 jobs</b>{freeVideoJobs.map(job => <div className="freevideo-job" key={job.promptId}><span><strong>{job.segmentId}</strong><small>{job.statusLabel} · {job.promptId}</small></span><button className="toolbar-btn" onClick={() => refreshFreeVideoJob(job)}>Refresh status</button>{job.outputs?.map((output, index) => <a key={`${output.filename}-${index}`} href={output.url} target="_blank" rel="noreferrer">Open {output.kind} output · {output.filename}</a>)}</div>)}</div>}
-                          <p className="video-output-disclaimer">Setup: open your FreeVideo workflow in ComfyUI and choose File → Export Workflow (API). Load that JSON here, then enter the prompt text node ID and input key from the exported workflow. Each job changes only that input; other workflow settings and references remain as saved. The connector accepts localhost only and does not send prompts or workflow data to a cloud service.</p>
+                          <p className="video-output-disclaimer">FreeVideo-specific mapping: the connector detects the FreeVideoGenerate node and its text input automatically. Load the API-format workflow export; the regular visual workflow JSON is recognized for inspection but cannot be submitted. Each job replaces only FreeVideoGenerate.text; width, height, duration, seed, first/last frames, references, LoRAs, media inputs and other workflow settings are kept from your saved workflow. The connector accepts localhost only and does not send workflow data to a cloud service.</p>
                         </div>
                         <p className="video-output-disclaimer">Workflow boundary: FreeVideo renders the submitted workflow, but the app does not trim or splice the result into the original timeline. Inspect each output, edit it into your timeline, and run a fresh output audit. The generated clip may need manual trimming to match the correction time range.</p>
                       </div>}

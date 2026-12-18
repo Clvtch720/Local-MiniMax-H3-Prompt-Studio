@@ -45,3 +45,10 @@
 - React JSX syntax transpilation: pass.
 - Live FreeVideo / ComfyUI connection and an actual MiniMax H3 render were not available in this build environment; validate with the user's installed FreeVideo workflow.
 - Vite production build status depends on local dependency installation; not certified by the static checks above.
+
+
+## v2.25.0 FreeVideo workflow detection
+- Added native FreeVideoGenerate node detection for both visual and API workflow JSON shapes.
+- Confirmed API submission requires the API-format node map and auto-maps the `text` input.
+- Confirmed correction injection changes only `FreeVideoGenerate.text`, preserving dimensions, duration, seed, and media connections.
+- Live FreeVideo queue/rendering was not run in this build environment; validate against the user's local FreeVideo installation.

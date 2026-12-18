@@ -3,7 +3,7 @@ import { calculateReadinessScore } from "../src/readiness-score.js";
 import { scoreSceneDivision } from "../src/scene-division-score.js";
 import { calculateOneShotScore } from "../src/one-shot-score.js";
 import { calculateVideoOutputScore } from "../src/video-output-score.js";
-import { injectPromptIntoApiWorkflow, validateFreeVideoBaseUrl } from "../src/freevideo-integration.js";
+import { injectPromptIntoApiWorkflow, inspectFreeVideoWorkflow, validateFreeVideoBaseUrl } from "../src/freevideo-integration.js";
 import express from "express";
 
 const app = express();
@@ -1054,6 +1054,9 @@ app.post("/api/freevideo/submit", async (req, res) => {
   if (String(promptText).length > 12000) return res.status(413).json({ error: "The correction prompt exceeds 12,000 characters." });
   try {
     const origin = validateFreeVideoBaseUrl(baseUrl);
+    const detected = inspectFreeVideoWorkflow(workflow);
+    if (!detected.canSubmit) throw new Error(detected.message);
+    if (String(detected.nodeId) !== String(nodeId) || detected.inputName !== inputName) throw new Error("The selected mapping does not match the detected FreeVideoGenerate.text input.");
     const apiWorkflow = injectPromptIntoApiWorkflow(workflow, nodeId, inputName, promptText);
     const data = await freeVideoRequest(origin, "/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: apiWorkflow, client_id: "minimax-h3-prompt-studio" }) });
     if (!data.prompt_id) throw new Error(data.error || "ComfyUI did not return a prompt_id. Check that the API-format workflow is valid.");

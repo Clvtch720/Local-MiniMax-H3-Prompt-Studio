@@ -1,45 +1,57 @@
-# FreeVideo / MiniMax H3 integration (v2.24.0)
+# FreeVideo / MiniMax H3 integration (v2.25.0)
 
-This integration targets the local open-source FlashML-org FreeVideo project installed as a ComfyUI plugin. FreeVideo is not treated as a hosted HTTP generation API. The studio talks to the local ComfyUI HTTP API, which is the supported queue/history interface for ComfyUI workflows.
+This connector targets the local open-source FlashML-org FreeVideo project. FreeVideo runs MiniMax H3 locally as a ComfyUI plugin and provides both a dedicated Create workspace and a node editor. The screenshots supplied for this project show the native `FreeVideo - Media` and `FreeVideo - Generate & Preview` nodes.
+
+Repository: https://github.com/FlashML-org/FreeVideo
+
+## Native workflow mapping
+
+The repository's example visual workflow identifies the generation node as `FreeVideoGenerate`, with a string widget/input named `text`. The media node is `FreeVideoMedia`. The connector uses that native mapping:
+
+- `FreeVideoGenerate.text`: the only input replaced with a correction prompt.
+- `FreeVideoGenerate.width`, `height`, `seconds`, `seed`, and other generation controls: preserved.
+- `FreeVideoGenerate.first`, `last`, `references`, `loras`, `conditioning`, and `media`: preserved as saved in the workflow.
+- `FreeVideoMedia` assets and connected references: preserved.
+
+The connector auto-detects the node ID and `text` input from the API-format workflow. It also recognizes a visual workflow export, but does not submit it because ComfyUI's queue endpoint expects API-format prompt JSON, not the canvas workflow representation.
 
 ## Requirements
 
-- FreeVideo installed and launched in the same Windows environment as the Prompt Studio, or otherwise reachable from the Prompt Studio server on loopback.
-- The FreeVideo ComfyUI workspace / workflow configured and working in ComfyUI first.
-- A workflow exported in **API format** from ComfyUI.
+- FreeVideo installed and launched in the same Windows environment as Prompt Studio, or otherwise reachable by the Prompt Studio server on loopback.
+- A known-good FreeVideo workflow already configured and working.
+- ComfyUI API-format workflow JSON exported from the node editor.
 
-Default ComfyUI address is `http://127.0.0.1:8188`. Change it in the studio only if your local ComfyUI server uses another loopback port.
+Default local address: `http://127.0.0.1:8188`. FreeVideo may use another port if 8188 is occupied; use the address shown in your browser.
 
 ## Setup
 
 1. Open FreeVideo and launch its ComfyUI workspace.
-2. Open the FreeVideo workflow that you have already tested manually.
-3. In the ComfyUI frontend, choose **File → Export Workflow (API)**. This is different from the regular UI workflow save.
-4. In MiniMax H3 Prompt Studio, run a generated-video audit and create a correction plan.
-5. In the FreeVideo connector, set the local ComfyUI URL and load the API-format JSON.
-6. Inspect the exported JSON to identify the node ID that receives the positive text prompt and its exact input key. Enter both in the connector. Do not assume the node ID or input key; they depend on the saved workflow and installed FreeVideo version.
-7. Check the connection, then click **Generate this correction with FreeVideo** on a segment.
-8. Refresh the job status. When completed, open the returned output file, inspect it, and edit it into your timeline yourself.
+2. Open the workflow you have already tested manually.
+3. In the ComfyUI node editor, choose **File → Export Workflow (API)** (wording may vary by frontend version). Do not use the ordinary visual workflow export for queue submission.
+4. In Prompt Studio, create a video correction plan.
+5. Load the API-format JSON in the FreeVideo connector.
+6. The connector should automatically detect `FreeVideoGenerate` and its `text` input. Confirm the displayed node mapping.
+7. Check the local connection and submit one correction segment as a test.
+8. Refresh the job status. When complete, open the returned output and review it before using it.
 
-## What is sent / changed
+## What is changed
 
-The studio clones the imported API workflow and replaces only the selected node input with the segment replacement prompt. The rest of the workflow—including model nodes, sampling settings, reference inputs and output nodes—remains as saved in the imported JSON. Each segment is submitted as a separate ComfyUI prompt job.
+The server clones the imported API workflow and replaces only `FreeVideoGenerate.text`. It leaves width, height, duration, seed, first/last frames, references, LoRAs, media inputs, and all other workflow nodes untouched. Each correction segment is submitted as a separate ComfyUI job.
 
-The backend accepts loopback hosts only (`127.0.0.1`, `localhost`, `::1`) to avoid turning the local server into an arbitrary network proxy. It uses ComfyUI `/system_stats`, `/queue`, `/prompt`, `/history/{prompt_id}` endpoints. Returned output links point to the local ComfyUI `/view` endpoint.
+The connector accepts loopback hosts only (`127.0.0.1`, `localhost`, `::1`) and uses the ComfyUI `/system_stats`, `/queue`, `/prompt`, `/history/{prompt_id}`, and `/view` endpoints. It does not use a hosted FreeVideo API.
 
 ## Important limits
 
-- This connector does not synthesize a valid FreeVideo workflow from scratch. Use a known-good workflow exported from your own installation.
-- Prompt node ID and input name are workflow-specific and must be selected by the user.
-- The workflow's reference images, start/end frames, video/audio references, duration, aspect ratio, quality preset and other generation parameters are inherited unchanged. This connector changes only the selected prompt input.
-- A timestamped correction prompt does not guarantee that FreeVideo can regenerate only that exact time range. The segment must be aligned and edited in a video editor.
-- The app does not automatically splice clips, preserve seed across jobs, or prove character continuity. Review each result and run the sampled-frame audit again.
-- This is a local integration; no FreeVideo cloud API or cloud account is required for the FlashML-org project.
+- The connector does not synthesize a workflow from scratch. Use a workflow that already runs successfully in your FreeVideo installation.
+- A visual workflow JSON can be inspected to detect the native node, but must be re-exported in API format before submission.
+- A timestamped correction prompt does not guarantee FreeVideo can render only that exact source-video interval. Generated clips still need manual timeline editing.
+- The connector does not automatically splice clips, preserve temporal context outside the prompt, or certify character continuity. Review each output and run the sampled-frame audit again.
+- A correction prompt replaces the full `text` prompt on the generation node for that job. It does not append to the existing prompt. Save a copy of the original workflow if you want to preserve it separately.
 
 ## Troubleshooting
 
 - **Connection refused:** launch FreeVideo / ComfyUI and confirm the port shown in the browser address bar.
-- **Workflow node not found:** use the API-format JSON and copy the key from the top-level node object.
-- **Input key not found:** inspect that node's `inputs` object. It may be named `text`, `prompt`, or something else depending on the node.
-- **Unknown node / node validation error:** reopen the same FreeVideo workflow in ComfyUI, ensure all custom nodes and models load, then export a fresh API workflow.
-- **No output after completion:** inspect the ComfyUI queue/history and the workflow's output/save node configuration.
+- **Visual workflow detected:** export again using the API-format option.
+- **FreeVideoGenerate not detected:** confirm the workflow contains the native FreeVideo Generate & Preview node and export a fresh API workflow.
+- **Node validation error:** reopen the workflow in FreeVideo, confirm all custom nodes and models load, then export a fresh API workflow.
+- **No output after completion:** inspect the ComfyUI queue/history and ensure the workflow output node is configured to save a video.

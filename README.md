@@ -452,3 +452,7 @@ Current release: **v2.24.0**. See `CHANGELOG.md` and `docs/VIDEO_CORRECTION_PLAN
 ## FreeVideo / MiniMax H3 local generation (v2.24.0)
 
 The correction planner can now submit an individual segment prompt to a local FreeVideo installation through its ComfyUI API. Import a known-good ComfyUI API-format workflow, map its prompt text node and input key, check the local connection, then submit and monitor correction jobs. See [FreeVideo / ComfyUI integration](docs/FREEVIDEO_COMFYUI_INTEGRATION.md) for setup and limitations.
+
+## FreeVideo integration
+
+The local connector detects FreeVideo's `FreeVideoGenerate.text` input from API-format workflow JSON and preserves the other saved generation settings and references. See `docs/FREEVIDEO_COMFYUI_INTEGRATION.md`.
