@@ -63,3 +63,9 @@
 - Connector only accepts loopback ComfyUI hosts and changes only the configured prompt input in the imported workflow.
 - Added integration setup, boundaries, and troubleshooting documentation in `docs/FREEVIDEO_COMFYUI_INTEGRATION.md`.
 - No direct cloud API integration, automatic timeline splice, or automatic segment duration enforcement is claimed.
+
+## 2.27.0
+- Added a layered prompt system for scene generation: editable project-wide positive and negative rules plus per-scene positive and negative constraints.
+- Added realistic live-action defaults covering identity, wardrobe, environment, prop ownership, anatomy, weight, gravity, contact, temporal stability, and common visual defects.
+- Scene prompt generation now combines global rules, scene-specific rules, and the generated scene action into one copy-ready unified prompt for FreeVideo.
+- Global and per-scene prompt rules persist in browser drafts and project JSON exports; older projects receive safe defaults.

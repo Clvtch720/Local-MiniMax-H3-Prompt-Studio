@@ -460,3 +460,7 @@ The local connector detects FreeVideo's `FreeVideoGenerate.text` input from API-
 
 ### v2.26.0 — FreeVideo project continuity manager
 Save reusable continuity checkpoints for a production: character and prop maps, Story Bible facts, approved master prompt, reference-image metadata, and FreeVideo generation settings. Compare a loaded API workflow against a checkpoint to detect setting drift while allowing segment prompts to change. Export/import continuity-pack JSON. Reference image binaries remain in the full project export, not in the lightweight continuity pack.
+
+## v2.27.0 — Layered realism and consistency prompts
+
+Scene prompt generation now combines editable project-wide positive and negative rules with per-scene positive and negative instructions. The final unified prompt is assembled in a fixed order and sent through the existing FreeVideo prompt input. Rules are saved with browser drafts and project JSON. See `docs/PROMPT_LAYER_SYSTEM_STANDARD.md`.
