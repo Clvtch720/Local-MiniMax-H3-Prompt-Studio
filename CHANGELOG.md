@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.20.0 — Unified complete-video prompt
+- Added generation of one unified master prompt for the full 30-second video, in addition to per-scene prompts.
+- Requires individual scene prompts to be generated first, keeps scene order and canon continuity, and requests a total 30-second timing plan.
+- Added editable master prompt output and copy action.
+
+# Changelog
+
 ## 2.19.0 — Project cleanup
 - Removed the duplicate `docs/WORKFLOW_STANDARD.md`; the root `WORKFLOW_STANDARD.md` is the canonical workflow standard.
 - Updated documentation references to the canonical file.
