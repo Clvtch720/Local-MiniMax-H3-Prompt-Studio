@@ -42,3 +42,8 @@ Evaluate one unified video-generation master prompt against its original screenp
 
 ## Limitations
 A passing score demonstrates compliance with the defined text prompt rubric. It cannot guarantee that MiniMax H3 will render every face, prop, action, lip movement, or transition correctly. Generated video requires separate human visual and audio inspection.
+
+
+## v2.28.0 mandatory prompt layers and approval gate
+
+Every one-shot master prompt must contain global positive rules, global negative rules, source-faithful scene/action progression, realism and physical-plausibility constraints, character/wardrobe/prop/environment locks, and smooth-motion/temporal-continuity guidance. The independent verifier must explicitly assess these requirements. The deterministic eight-category score remains the scoring authority. Production approval is separate from scoring and is bound to the exact original scenario plus exact prompt text. Any edit invalidates approval. FreeVideo submission is blocked unless the current prompt has passed 100/100 and the user explicitly approves it. A 100/100 prompt score is not a guarantee of rendered-video quality.

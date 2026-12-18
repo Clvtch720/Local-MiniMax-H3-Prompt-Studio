@@ -834,8 +834,14 @@ SOURCE AUTHORITY:
 - Never invent plot events, dialogue, supernatural effects, characters, locations, props, or outcomes.
 - Where technical details are unspecified, make restrained production recommendations and label them as production choices rather than source facts.
 - Resolve contradictions by following the original scenario and list unresolved ambiguities in a short "Production notes / unresolved source gaps" section. Do not silently guess.
+MANDATORY POSITIVE / NEGATIVE / CONSISTENCY / SMOOTHNESS RULES:
+- Include a clearly labeled GLOBAL POSITIVE PROMPT covering photorealistic materials and skin, coherent anatomy, stable character identity, wardrobe, props, environment, physically plausible weight/gravity/contact, natural facial expressions, motivated camera movement, temporal stability, and smooth transitions.
+- Include a clearly labeled GLOBAL NEGATIVE PROMPT covering cartoon/CGI-looking output when realism is requested, waxy/plastic skin, identity drift, age/body/face changes, wardrobe or prop discontinuity, extra/missing fingers or limbs, deformed anatomy, floating/teleporting objects, impossible motion, foot sliding, jitter, flicker, warping, abrupt unmotivated camera changes, inconsistent lighting, text artifacts, and unsupported story additions.
+- Include scene/action-specific positive and negative constraints in the chronological beat sequence. Global rules apply to every beat; scene-specific rules may add detail but must not contradict global locks or source facts.
+- Smoothness rules must preserve action anticipation, contact, follow-through, momentum, screen direction, character positions, prop state, and transition continuity. Do not invent intermediate story events.
+- Distinguish required source facts from restrained production recommendations. Never claim these textual rules guarantee perfect rendered video.
 OUTPUT:
-Write a single complete, coherent, copy-ready prompt with headings for story and action progression, character identity locks, environment/prop continuity, cinematic direction, dialogue/audio, negative constraints, and final validation. Include a chronological beat sequence that covers the entire source. Keep the prompt detailed enough for production but avoid duplicating the same instructions. Use the source language for dialogue exactly; for Chinese dialogue, retain Chinese characters. Spoken language should match the source. The result must be one master prompt, not separate independent prompts.`;
+Write a single complete, coherent, copy-ready prompt with headings for source-faithful story/action progression, global positive rules, global negative rules, scene-specific positive/negative constraints, character identity locks, environment/prop continuity, realistic physics and smooth motion, cinematic direction, dialogue/audio, and final validation. Include a chronological beat sequence that covers the entire source. Keep the prompt detailed enough for production but avoid duplicating the same instructions. Use the source language for dialogue exactly; for Chinese dialogue, retain Chinese characters. Spoken language should match the source. The result must be one master prompt, not separate independent prompts.`;
   try {
     const prompt = await ollamaChat({
       model: selectedModel,
@@ -877,7 +883,8 @@ environment_props: locations, time of day, prop identity, ownership, handling an
 camera_direction: cinematic guidance is usable and does not contradict source; if source has no storyboard, reasonable production choices are allowed when not falsely presented as source-approved.
 timing_transitions: no impossible compression, missing beats, unsupported exact runtime, or contradictory transitions. If source provides no duration, a clearly labeled estimate is acceptable.
 dialogue_audio: dialogue is preserved verbatim, assigned to correct speaker, and language/audio guidance does not alter it.
-h3_suitability: one coherent master prompt, actionable video-generation instructions, clear continuity/negative constraints, no fake claims about unsupported model parameters.
+h3_suitability: one coherent master prompt, actionable MiniMax H3 instructions, explicit positive and negative rules, realism, physical plausibility, smooth motion and temporal consistency, no fake claims about unsupported model parameters.
+ADDITIONAL REQUIRED CHECKS: Verify that the candidate has explicit global positive rules, explicit global negative rules, and concrete consistency/smoothness instructions covering identity, wardrobe, props, environment, physical contact, momentum, screen direction, flicker and transitions. Missing or contradictory rules must be reported under h3_suitability and/or the relevant category.
 STATUS RULES:
 pass only when the category is fully satisfied and issues is empty. partial when a non-critical weakness or unverifiable detail remains. fail for a material contradiction, omission, or unsupported addition. If no storyboard/timing exists in source, do NOT automatically fail; judge whether candidate transparently treats technical choices as recommendations. Cite concise exact evidence from the supplied texts, never invent evidence. Put all material defects in findings. If any finding exists, at least one relevant category must be partial or fail.`;
   try {
@@ -923,6 +930,7 @@ Rules:
 - Do not add plot, dialogue, characters, locations, props, actions, powers, or outcomes.
 - Do not invent exact duration or claim an unprovided storyboard exists. Label any technical direction not specified in source as a production recommendation.
 - Keep one unified master prompt, not a set of independent scene prompts.
+- Ensure the repaired prompt explicitly contains global positive rules, global negative rules, photorealism/physical realism constraints, character/wardrobe/prop/environment locks, and smooth-motion/temporal-continuity rules.
 - Do not claim the prompt has passed; the independent verifier will score it again.
 - Output ONLY the complete revised prompt, no explanation or markdown code fences.`;
   try {

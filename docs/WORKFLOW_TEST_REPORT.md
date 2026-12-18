@@ -73,3 +73,11 @@ Validation executed for v2.26.0 in the packaging environment:
 - Global positive/negative and per-scene positive/negative layers are assembled deterministically and persisted in project data.
 - Live Ollama generation and live FreeVideo rendering were not run in this environment.
 - Vite production build was not run because project dependencies are not installed in this environment.
+
+## v2.28.0 validation
+- `node --test`: 69 tests passed, 0 failed.
+- `node --check server/index.js`: passed.
+- React JSX transpile syntax check using the available TypeScript parser: passed with 0 diagnostics.
+- `npm run build`: not run successfully because Vite is not installed in this environment (`vite: not found`). Install project dependencies with `npm install` on the target machine before building.
+- Live Ollama prompt generation/repair and live FreeVideo rendering were not exercised here.
+- Production submission now requires a deterministic 100/100 one-shot audit and explicit approval of the exact current scenario/prompt pair. Approval is invalidated by edits.

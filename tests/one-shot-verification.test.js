@@ -74,3 +74,19 @@ test("server entrypoint passes Node's package-aware syntax check", async () => {
   const result = spawnSync(process.execPath, ["--check", serverPath], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
+
+
+test("one-shot generation requires global positive, negative, realism, consistency and smoothness sections", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /GLOBAL POSITIVE PROMPT/);
+  assert.match(server, /GLOBAL NEGATIVE PROMPT/);
+  assert.match(server, /Smoothness rules must preserve action anticipation/);
+  assert.match(server, /physically plausible weight\/gravity\/contact/);
+});
+
+test("FreeVideo correction submission is blocked until the exact current prompt is approved at 100/100", () => {
+  const app = fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /Production is locked\. Verify the current one-shot prompt to 100\/100/);
+  assert.match(app, /Approve 100\/100 prompt/);
+  assert.match(app, /oneShotApprovedFingerprint !==/);
+});

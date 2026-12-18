@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.28.0
+- Strengthened one-shot prompt generation with explicit global positive and negative prompt sections.
+- Added required photorealism, physical plausibility, identity/wardrobe/prop/environment locks, smooth motion, temporal stability and transition continuity rules.
+- Expanded independent verification and repair instructions to audit these requirements.
+- Added explicit 100/100 approval gate bound to the exact scenario and prompt; edits invalidate approval.
+- FreeVideo correction submission is blocked until the current one-shot prompt passes 100/100 and is explicitly approved.
+
+
 ## 2.26.0 — FreeVideo project continuity manager
 - Added project-level continuity checkpoints containing character and prop maps, Story Bible facts, approved master prompt, reference-image metadata, and FreeVideoGenerate settings.
 - Added generation-setting drift comparison between a saved checkpoint and the currently loaded FreeVideo API workflow; prompt text is excluded so segment-specific prompts can change safely.
