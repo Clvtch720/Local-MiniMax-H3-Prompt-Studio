@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.23.0
+- Added AI video correction planning from verified output findings.
+- Groups timestamped defects into bounded segment-level regeneration windows and creates editable replacement prompts.
+- Preserves source scenario and approved master prompt as authorities; findings without timestamps are routed to manual review.
+- Added per-segment and bulk prompt copying, continuity locks, and explicit external-rendering limitations.
+- No automatic video rendering or replacement is claimed; corrected clips must be rendered externally and re-audited.
+
 ## 2.22.0 — Generated video output verification
 - Added local video upload and browser-based sampling of up to 10 representative frames.
 - Added a vision-model endpoint that compares sampled frames against the original scenario and approved master prompt.

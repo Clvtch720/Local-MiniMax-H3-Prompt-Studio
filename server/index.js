@@ -178,7 +178,7 @@ async function auditSceneDivision({ source, scriptText = "", scenes, model }) {
     ];
     const raw = await ollamaChat({ model, messages, options: { temperature: 0.1, num_predict: 8192 }, keep_alive: "5m", format: "json" });
     let parsed;
-    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/, "")); }
+    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
     catch { lastError = new Error("Ollama returned invalid scene-audit JSON."); continue; }
     if (!Array.isArray(parsed.sceneReviews) || !Array.isArray(parsed.findings)) {
       lastError = new Error(`Ollama returned an invalid scene audit (${Array.isArray(parsed.sceneReviews) ? parsed.sceneReviews.length : 0}/${scenes.length} scene reviews).`);
@@ -975,6 +975,52 @@ app.post("/api/video/verify-output", async (req, res) => {
     res.json({ ...result, sampledFrames: frameIndex, model: selectedModel, provider: "ollama", verifiedAt: new Date().toISOString() });
   } catch (error) {
     const message = error.message || "Generated video verification failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
+
+app.post("/api/video/correction-plan", async (req, res) => {
+  const { originalScenario, approvedPrompt, findings = [], durationSeconds, model } = req.body || {};
+  const source = String(originalScenario || "").trim();
+  const prompt = String(approvedPrompt || "").trim();
+  const duration = Number(durationSeconds);
+  if (!source || !prompt) return res.status(400).json({ error: "The original scenario and approved master prompt are required." });
+  if (source.length > 30000 || prompt.length > 60000) return res.status(413).json({ error: "Scenario or prompt exceeds the supported length." });
+  if (!Array.isArray(findings) || findings.length < 1 || findings.length > 40) return res.status(400).json({ error: "A correction plan requires 1–40 verified video findings." });
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 3600) return res.status(400).json({ error: "Provide the generated video's duration in seconds." });
+  const selectedModel = String(model || DEFAULT_MODEL).trim();
+  const indexedFindings = findings.map((item, index) => ({
+    findingId: index + 1,
+    severity: ["critical", "high", "medium", "low"].includes(item?.severity) ? item.severity : "medium",
+    category: String(item?.category || "visual_review").slice(0, 100),
+    issue: String(item?.issue || "Unspecified visual mismatch.").slice(0, 1000),
+    suggestedCorrection: String(item?.correction || "Review the relevant segment.").slice(0, 1000),
+    timestamp: Number.isFinite(Number(item?.timestamp)) && item.timestamp !== null ? Math.max(0, Math.min(duration, Number(item.timestamp))) : null,
+    evidence: String(item?.evidence || "").slice(0, 700)
+  }));
+  const system = `You are a senior video editor and MiniMax H3 prompt engineer. Create a conservative, actionable correction plan for an already generated video. The original scenario is the story authority; the approved master prompt is the visual/style/character continuity authority; the supplied findings are the only verified defects. Do not invent additional defects or story events. Do not rewrite the entire film when only a segment is affected. Group findings that occur close together into one segment where practical. For each segment provide startSeconds and endSeconds within the video's duration, a concise issueSummary, findingIds, and a standalone replacementPrompt for regenerating ONLY that segment. Include enough preceding/following context to preserve action continuity, but do not add new plot. Explicitly preserve character identity, face, body proportions, costume, props, location, lighting, color grade, screen direction, camera axis, and established style from the approved prompt whenever applicable. Preserve exact source dialogue only if the finding requires dialogue; do not invent dialogue. If a finding has no timestamp, create a separate manualReview item and do not fabricate a time range. Do not claim to render or regenerate video. Return ONLY JSON: {"summary":"...","segments":[{"id":"segment-1","findingIds":[1],"startSeconds":0,"endSeconds":4,"issueSummary":"...","replacementPrompt":"...","continuityLocks":["..."]}],"manualReview":[{"findingId":2,"reason":"...","suggestedAction":"..."}],"globalNotes":["..."]}. Ensure each finding ID appears exactly once across segments and manualReview. Time ranges must be valid, within duration, and at least 1 second where possible. If precise boundaries are unknown, use a tight window centered on the finding timestamp and say it must be adjusted after visual review. Replacement prompts must be directly usable in an external video generator, not instructions to this assistant.`;
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [
+      { role: "system", content: system },
+      { role: "user", content: JSON.stringify({ original_scenario: source, approved_master_prompt: prompt, video_duration_seconds: duration, verified_findings: indexedFindings, instruction: "Generate only targeted segment-level correction prompts. No automatic video rendering is available in this workflow." }, null, 2) }
+    ], options: { temperature: 0.2 }, keep_alive: "5m", format: "json" });
+    let parsed;
+    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The local model returned invalid correction-plan JSON. Retry with a compatible text model."); }
+    if (!Array.isArray(parsed.segments) || !Array.isArray(parsed.manualReview) || !Array.isArray(parsed.globalNotes)) throw new Error("The model did not return the required correction-plan structure.");
+    const segments = parsed.segments.slice(0, 20).map((item, index) => {
+      const start = Math.max(0, Math.min(duration, Number(item.startSeconds)));
+      const end = Math.max(0, Math.min(duration, Number(item.endSeconds)));
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || !String(item.replacementPrompt || "").trim()) throw new Error(`Correction segment ${index + 1} is missing a valid time range or replacement prompt.`);
+      return { id: String(item.id || `segment-${index + 1}`).slice(0, 50), findingIds: Array.isArray(item.findingIds) ? item.findingIds.map(Number).filter(Number.isInteger) : [], startSeconds: Number(start.toFixed(2)), endSeconds: Number(end.toFixed(2)), issueSummary: String(item.issueSummary || "Visual mismatch identified.").slice(0, 1200), replacementPrompt: String(item.replacementPrompt).slice(0, 12000), continuityLocks: Array.isArray(item.continuityLocks) ? item.continuityLocks.map(x => String(x).slice(0, 400)).slice(0, 12) : [] };
+    });
+    const manualReview = parsed.manualReview.slice(0, 40).map(item => ({ findingId: Number(item.findingId), reason: String(item.reason || "No reliable timestamp was available.").slice(0, 800), suggestedAction: String(item.suggestedAction || "Review the full video manually.").slice(0, 800) }));
+    const covered = [...segments.flatMap(x => x.findingIds), ...manualReview.map(x => x.findingId)];
+    if (indexedFindings.some(x => covered.filter(id => id === x.findingId).length !== 1)) throw new Error("The correction plan did not account for each verified finding exactly once. Retry generation.");
+    res.json({ summary: String(parsed.summary || "Targeted correction plan generated.").slice(0, 2000), segments, manualReview, globalNotes: parsed.globalNotes.map(x => String(x).slice(0, 800)).slice(0, 12), durationSeconds: duration, model: selectedModel, provider: "ollama", generatedAt: new Date().toISOString(), renderingAvailable: false });
+  } catch (error) {
+    const message = error.message || "Video correction plan generation failed.";
     res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
   }
 });

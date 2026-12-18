@@ -441,3 +441,10 @@ After generating a video, open the One-Shot Prompt panel, upload the rendered vi
 This is a sampled-frame visual audit only. It does not verify audio, spoken dialogue, Mandarin pronunciation, lip synchronization, exact motion between sampled frames, or events not visible in the sampled frames. A 100/100 result means only that all sampled-frame rubric checks passed; it is not a guarantee of the full video.
 
 The video is processed locally in the browser and frame images are sent to the configured local Ollama endpoint. The original video file is not uploaded to a cloud service by this feature.
+
+
+## v2.23.0 — AI video correction planner
+After sampled-frame verification identifies visual findings, use **Create targeted correction prompts** to generate timestamped segment-level replacement prompts. Edit and copy each prompt (or copy all), regenerate only the indicated section in your external video generator, replace the clip in your editor, then upload the revised video and run a fresh audit. Findings without reliable timestamps are kept in a manual-review list. This release plans corrections; it does not connect to or operate an external video-rendering service.
+
+
+Current release: **v2.23.0**. See `CHANGELOG.md` and `docs/VIDEO_CORRECTION_PLANNER_STANDARD.md` for this release.

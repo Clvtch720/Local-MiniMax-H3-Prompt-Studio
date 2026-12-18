@@ -269,6 +269,9 @@ export default function App() {
   const [videoOutputAudit, setVideoOutputAudit] = useState(null);
   const [videoOutputBusy, setVideoOutputBusy] = useState(false);
   const [videoOutputStatus, setVideoOutputStatus] = useState("");
+  const [videoCorrectionPlan, setVideoCorrectionPlan] = useState(null);
+  const [videoCorrectionBusy, setVideoCorrectionBusy] = useState(false);
+  const [videoCorrectionStatus, setVideoCorrectionStatus] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [identityAuditing, setIdentityAuditing] = useState(false);
@@ -650,12 +653,47 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Generated video verification failed.");
       setVideoOutputAudit({ ...data, durationSeconds, fileName: videoFile.name });
+      setVideoCorrectionPlan(null);
       setVideoOutputStatus(data.passed ? "Visual sample review passed. This does not certify audio or unsampled moments." : `Visual review complete · ${data.score}/100. Review findings and inspect the full video before approval.`);
     } catch (error) {
       setVideoOutputStatus(error.message || "Could not verify the generated video.");
     } finally {
       setVideoOutputBusy(false);
     }
+  }
+
+
+  async function generateVideoCorrectionPlan() {
+    if (!localStatus.ok) { setVideoCorrectionStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    if (!videoOutputAudit?.findings?.length) { setVideoCorrectionStatus("Run a video output audit with at least one finding first."); return; }
+    setVideoCorrectionBusy(true);
+    setVideoCorrectionPlan(null);
+    setVideoCorrectionStatus("Building targeted segment corrections from verified findings…");
+    try {
+      const response = await fetch("/api/video/correction-plan", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ originalScenario: String(scriptDraft || scenario || summaryText || "").trim(), approvedPrompt: String(completeVideoPrompt || "").trim(), findings: videoOutputAudit.findings, durationSeconds: videoOutputAudit.durationSeconds, model })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not create the correction plan.");
+      setVideoCorrectionPlan(data);
+      setVideoCorrectionStatus(`Correction plan ready · ${data.segments.length} targeted segment(s) · ${data.manualReview.length} manual review item(s).`);
+    } catch (error) {
+      setVideoCorrectionStatus(error.message || "Could not create the correction plan.");
+    } finally {
+      setVideoCorrectionBusy(false);
+    }
+  }
+
+  function updateVideoCorrectionPrompt(segmentId, value) {
+    setVideoCorrectionPlan(current => current ? { ...current, segments: current.segments.map(segment => segment.id === segmentId ? { ...segment, replacementPrompt: value } : segment) } : current);
+  }
+
+  function copyAllVideoCorrections() {
+    if (!videoCorrectionPlan) return;
+    const text = videoCorrectionPlan.segments.map(segment => `SEGMENT ${segment.id} (${segment.startSeconds.toFixed(2)}s–${segment.endSeconds.toFixed(2)}s)\nISSUE: ${segment.issueSummary}\nREPLACEMENT PROMPT:\n${segment.replacementPrompt}\nCONTINUITY LOCKS:\n${segment.continuityLocks.map(item => `- ${item}`).join("\n")}`).join("\n\n---\n\n");
+    navigator.clipboard.writeText(text);
+    setVideoCorrectionStatus("All segment prompts copied. Paste each prompt into your external video generator and render only the indicated segment.");
   }
 
   async function runVisualIdentityAudit() {
@@ -1366,7 +1404,7 @@ export default function App() {
                 </div>}
                 <div className="video-output-review">
                   <div className="video-output-heading"><Film size={17}/><div><b>Generated video output verification</b><small>Compare the actual rendered video with the original scenario and approved master prompt.</small></div></div>
-                  <label className="video-file-picker"><Upload size={15}/><span>{videoFile ? videoFile.name : "Choose generated video (MP4 / WebM recommended)"}</span><input type="file" accept="video/*" onChange={e => { const file = e.target.files?.[0] || null; setVideoFile(file); setVideoOutputAudit(null); setVideoOutputStatus(file ? `Selected ${file.name}. Ready for sampled-frame review.` : ""); }}/></label>
+                  <label className="video-file-picker"><Upload size={15}/><span>{videoFile ? videoFile.name : "Choose generated video (MP4 / WebM recommended)"}</span><input type="file" accept="video/*" onChange={e => { const file = e.target.files?.[0] || null; setVideoFile(file); setVideoOutputAudit(null); setVideoCorrectionPlan(null); setVideoOutputStatus(file ? `Selected ${file.name}. Ready for sampled-frame review.` : ""); }}/></label>
                   <div className="video-output-actions"><button className="director-button" onClick={verifyGeneratedVideo} disabled={videoOutputBusy || !videoFile || !completeVideoPrompt || !localStatus.ok}><Film size={14}/>{videoOutputBusy ? "Analyzing sampled frames…" : "Verify generated video"}</button><span>Maximum 250 MB · up to 10 sampled frames</span></div>
                   <p className="video-output-disclaimer">Important: this is a sampled-frame visual audit, not full-video certification. It cannot verify dialogue, audio, lip-sync, exact motion between samples, or events that occur between sampled frames.</p>
                   {videoOutputStatus && <p className="director-status">{videoOutputStatus}</p>}
@@ -1376,6 +1414,26 @@ export default function App() {
                     <div className="one-shot-category-grid">{videoOutputAudit.categories.map(item => <div className="one-shot-category" key={item.id}><div><b>{item.label}</b><span>{item.earned}/{item.weight}</span></div><small className={`audit-status-${item.status}`}>{item.status.toUpperCase()}</small><p>{item.evidence}</p>{item.issues.length > 0 && <ul>{item.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}</div>)}</div>
                     {videoOutputAudit.findings.length > 0 && <div className="one-shot-findings"><b>Observed video findings</b>{videoOutputAudit.findings.map((finding, i) => <div key={i}><strong>{finding.severity.toUpperCase()} · {finding.category}{finding.timestamp !== null ? ` · ${finding.timestamp.toFixed(1)}s` : ""}</strong><p>{finding.issue}</p><small>Suggested correction: {finding.correction}</small>{finding.evidence && <small>Evidence: {finding.evidence}</small>}</div>)}</div>}
                     {videoOutputAudit.limitations.length > 0 && <div className="one-shot-limitations"><b>Verification limitations</b><ul>{videoOutputAudit.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+                    {videoOutputAudit.findings.length > 0 && <div className="video-correction-builder">
+                      <div className="video-output-heading"><WandSparkles size={16}/><div><b>AI video correction planner</b><small>Turns observed defects into editable, timestamped replacement prompts. It does not render video automatically.</small></div></div>
+                      <button className="director-button" onClick={generateVideoCorrectionPlan} disabled={videoCorrectionBusy || !localStatus.ok}><WandSparkles size={14}/>{videoCorrectionBusy ? "Building correction plan…" : "Create targeted correction prompts"}</button>
+                      {videoCorrectionStatus && <p className="director-status">{videoCorrectionStatus}</p>}
+                      {videoCorrectionPlan && <div className="video-correction-results">
+                        <p className="video-correction-summary">{videoCorrectionPlan.summary}</p>
+                        {videoCorrectionPlan.segments.map(segment => <article className="video-correction-segment" key={segment.id}>
+                          <div className="video-correction-segment-head"><b>{segment.id}</b><span>{segment.startSeconds.toFixed(2)}s – {segment.endSeconds.toFixed(2)}s</span></div>
+                          <p>{segment.issueSummary}</p>
+                          <small>Findings: {segment.findingIds.join(", ") || "Review"}</small>
+                          <label className="field"><span>Replacement prompt · editable</span><textarea value={segment.replacementPrompt} onChange={event => updateVideoCorrectionPrompt(segment.id, event.target.value)}/></label>
+                          {segment.continuityLocks.length > 0 && <div className="video-correction-locks"><b>Continuity locks</b><ul>{segment.continuityLocks.map((lock, index) => <li key={index}>{lock}</li>)}</ul></div>}
+                          <button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(`Regenerate only ${segment.startSeconds.toFixed(2)}s–${segment.endSeconds.toFixed(2)}s. Preserve continuity with the approved master prompt.\n\n${segment.replacementPrompt}`)}><Copy size={13}/> Copy this segment prompt</button>
+                        </article>)}
+                        {videoCorrectionPlan.manualReview.length > 0 && <div className="one-shot-limitations"><b>Manual review required (no reliable timestamp)</b><ul>{videoCorrectionPlan.manualReview.map(item => <li key={item.findingId}>Finding {item.findingId}: {item.reason} {item.suggestedAction}</li>)}</ul></div>}
+                        {videoCorrectionPlan.globalNotes.length > 0 && <div className="video-correction-locks"><b>Global continuity notes</b><ul>{videoCorrectionPlan.globalNotes.map((note, index) => <li key={index}>{note}</li>)}</ul></div>}
+                        <button className="director-button" onClick={copyAllVideoCorrections}><Copy size={14}/> Copy all correction prompts</button>
+                        <p className="video-output-disclaimer">Workflow boundary: prompts are proposals for an external video generator. You must render the corrected segment there, replace it in your editor, and run a fresh output audit. Full-scene regeneration may still be necessary if the generator cannot preserve exact time ranges.</p>
+                      </div>}
+                    </div>}
                     <details className="one-shot-history"><summary>Sampled frame timestamps ({videoOutputAudit.sampledFrames.length})</summary><p>{videoOutputAudit.sampledFrames.map(item => `${item.frame}: ${item.timestamp_seconds.toFixed(1)}s`).join(" · ")}</p></details>
                   </div>}
                 </div>
