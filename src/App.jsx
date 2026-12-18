@@ -258,6 +258,8 @@ export default function App() {
 
   const [sceneGenerating, setSceneGenerating] = useState(false);
   const [sceneStatus, setSceneStatus] = useState("");
+  const [completeVideoPrompt, setCompleteVideoPrompt] = useState("");
+  const [completeVideoPromptBusy, setCompleteVideoPromptBusy] = useState(false);
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [identityAuditing, setIdentityAuditing] = useState(false);
@@ -490,6 +492,32 @@ export default function App() {
     finally { setSceneGenerating(false); }
   }
 
+
+  async function generateCompleteVideoPrompt() {
+    if (!localStatus.ok) { setSceneStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    if (!Array.isArray(scenes) || scenes.length === 0) { setSceneStatus("Create or import scenes first."); return; }
+    const missing = scenes.filter(scene => !String(scene.prompt || "").trim());
+    if (missing.length) { setSceneStatus(`Generate each scene prompt first. Missing: ${missing.map(scene => scene.title || scene.id).join(", ")}.`); return; }
+    setCompleteVideoPromptBusy(true); setSceneStatus("Generating the unified 30-second video prompt from all scene prompts…");
+    try {
+      const orderedSceneBundle = scenes.map((scene, index) =>
+        `SCENE ${index + 1} — ${scene.title || "Untitled"}\nDuration: ${scene.duration || 0} seconds\nLocation: ${scene.location || "Not specified"}\nTime: ${scene.time || "Not specified"}\nAction: ${scene.description || "Not specified"}\nContinuity: costumes=${scene.costumes || "canon"}; props=${scene.props || "canon"}; transition=${scene.transition || "cut"}\nINDIVIDUAL SCENE PROMPT:\n${scene.prompt}`
+      ).join("\n\n");
+      const wholeVideoScenario = `Create ONE complete, unified video-generation prompt for a total video duration of exactly 30 seconds. This is not a set of separate prompts. Integrate the following ordered scene prompts into one coherent video, with seamless transitions, consistent character identity/wardrobe/props/location, chronological continuity, unified cinematic style, and an audio plan spanning the entire video. Preserve the scene order and each scene's essential actions and dialogue. Allocate timing across scenes to total exactly 30 seconds (adjust scene timing proportionally if the listed durations do not total 30). All dialogue, narration, vocals, and audio instructions must be in Chinese (Mandarin). Do not add story beats unsupported by the source. Include a complete global prompt followed by a compact scene-timing breakdown.\n\nORIGINAL SCENARIO:\n${scenario || scriptDraft || summaryText || "Use the scene descriptions below as the source."}\n\nORDERED SCENES AND THEIR PROMPTS:\n${orderedSceneBundle}`;
+      const response = await fetch("/api/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        scenario: wholeVideoScenario, duration: 30, aspect, resolution, style, camera, motion, model, visionModel,
+        images: [], references: [], keepCharacters: true, keepEnvironment: true, lockEnvironment: true, lockWardrobe: true,
+        propContinuity, includeTimeline: true, negative: true, timeline: [], summaryText, styleOpening, audioMode, soundscape, music,
+        characterMap, propMap, spatialMap, storyBible,
+        promptSections: { references: false, characters: true, environment: true, shots: true, camera: true, audio: true, negative: true }
+      })});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Complete video prompt generation failed.");
+      setCompleteVideoPrompt(data.prompt || "");
+      setSceneStatus("Complete 30-second video prompt generated. Review it before production.");
+    } catch (error) { setSceneStatus(error.message || "Could not generate the complete video prompt."); }
+    finally { setCompleteVideoPromptBusy(false); }
+  }
 
   async function runVisualIdentityAudit() {
     if (!localStatus.ok) { setIdentityAuditStatus("Ollama is not connected. Start Ollama and try again."); return; }
@@ -1169,6 +1197,13 @@ export default function App() {
                 </div>}
               </div>
               <div className={`workflow-gate ${sceneBreakdownConfirmed ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{sceneBreakdownConfirmed ? "Scene breakdown confirmed" : "Scene review required before shot planning"}</b><p>{sceneBreakdownConfirmed ? "The current source text and scene list are confirmed. Editing either will require confirmation again." : "Run the AI Scene Suitability Audit on the current scenario and scene list. Correct major issues, rerun the audit after edits, then confirm."}</p><small>AI shot planning receives this exact scene list and must preserve its order.</small></div><div className="workflow-gate-actions">{sceneBreakdownConfirmed ? <button className="toolbar-btn" onClick={() => { setSceneApprovalFingerprint(""); setApprovedShotFingerprint(""); setWorkflowStatus("Shot approval cleared because scene review was reopened."); setScriptBreakdownStatus("Scene breakdown confirmation withdrawn. Confirm again before shot planning and re-approve the shot sequence."); }}>Reopen scene review</button> : <button className="director-button" onClick={confirmSceneBreakdown} disabled={!sceneAuditIsCurrent || !isSceneAuditEligible({ audit: sceneSuitabilityAudit, currentFingerprint: currentSceneAuditFingerprint })}><Check size={15}/> Confirm reviewed scenes</button>}</div></div>
+              <div className="complete-video-prompt-panel">
+                <div className="scene-editor-head"><h3>Complete video prompt · 30 seconds</h3><span>Combines all individual scene prompts into one continuous master prompt.</span></div>
+                <button className="director-button" onClick={generateCompleteVideoPrompt} disabled={completeVideoPromptBusy || sceneGenerating || !localStatus.ok}>
+                  <WandSparkles size={15}/>{completeVideoPromptBusy ? "Generating complete video prompt…" : "Generate complete 30-second video prompt"}
+                </button>
+                {completeVideoPrompt && <><label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => setCompleteVideoPrompt(e.target.value)} rows={12}/></label><button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(completeVideoPrompt)}><Copy size={14}/> Copy complete video prompt</button></>}
+              </div>
               <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => { setActiveSceneId(scene.id); setSceneRepairPreview(null); }}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
               {activeScene && <div className="scene-editor">
                 <div className="scene-editor-head"><h3>Scene {scenes.findIndex(scene => scene.id === activeScene.id) + 1} details</h3><button className="remove-link" onClick={() => removeScene(activeScene.id)}><Trash2 size={13}/> Remove scene</button></div>
