@@ -1,48 +1,25 @@
-# Workflow Test Report — v2.9.5
+# Workflow Test Report — v2.22.0
 
 ## Automated result
 
-- Command: `npm test` (`node --test`)
-- Result: **20 passed, 0 failed**.
-
-## Coverage
-
-- All v2.9.3 workflow gates, fingerprints, approval, handoff, and export checks.
-- v2.9.4 IndexedDB draft persistence and visible save-state checks.
-- Explicit bedroom location overrides conflicting reception-hall geography defaults.
-- Consistent reception-hall geography remains valid when it agrees with the authored scene location.
-- Multi-scene projects receive separate environment locks per scene.
-- Conflicting scene summaries and style-opening set descriptions are detected.
-- Prompt generation sends authored scenes and appends mandatory environment/story-action continuity locks.
-
-## Static checks
-
+- Command: `node --test` (same suite invoked by `npm test`).
+- Result: **52 passed, 0 failed**.
 - `node --check server/index.js`: passed.
-- `node --check src/prompt-continuity.js`: passed.
-- `package.json` JSON parse: passed.
-- `npm test`: 20 passed, 0 failed.
+- React JSX syntax transpilation using the available TypeScript JSX parser: passed.
 - ZIP integrity: checked after packaging.
+
+## New v2.22.0 coverage
+
+- Eight-category visual output score is calculated locally from fixed weights.
+- Partial, failed, missing, or uncertain categories cannot yield a false pass.
+- Findings apply deterministic penalties and block 100/100 approval.
+- Video verification endpoint validates frame count, image MIME type, per-frame size, and combined payload size.
+- Vision request includes sampled frames, original scenario, and approved master prompt.
+- UI samples a local video in the browser and discloses sampled-frame-only limitations.
 
 ## Not verified in this environment
 
-- Dependency installation timed out, so the Vite production build and JSX transpilation were not verified.
-- Real Ollama prompt generation was not run here.
-- Actual browser UI behavior and generated prompt quality must be tested on the user's Windows computer with their selected Ollama model.
-- The prompt continuity locks reduce contradictory source context but cannot guarantee how a downstream video model renders the prompt.
-
-
-## v2.9.6 AI Shot Auto-Repair checks
-- 25 automated Node tests pass, including five shot auto-repair wiring/safety regression checks.
-- `node --check server/index.js` passes.
-- Vite/React production build was not verified because dependency installation timed out in this environment.
-- Live Ollama repair quality and browser interaction remain to be tested on the user's Windows machine.
-
-
-## v2.9.7 automated regression checks
-
-- Autonomous analyze/repair loop is bounded to five repair cycles.
-- Loop stops on score above 95, no safe repairs, repeated result, cycle limit, or request failure.
-- Approval requires a score above 95 tied to the exact current shot fingerprint and a successful automatic optimization run.
-- Optimizer refuses to run against a locked sequence.
-- Full automated test suite: 29 passed, 0 failed.
-- Browser runtime, real Ollama repair quality, and production build remain to be verified on Windows.
+- Dependency installation timed out and the package cache did not contain the dependencies; therefore the Vite production build was not run.
+- A live Ollama vision request and actual generated-video review were not run.
+- Browser decoding support depends on the user's browser and video codec. MP4/H.264 or WebM is recommended.
+- The video verifier inspects up to 10 sampled frames; it cannot certify audio, dialogue, lip synchronization, exact motion between frames, or unsampled events. Human review of the full render remains required.

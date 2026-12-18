@@ -265,6 +265,10 @@ export default function App() {
   const [oneShotHistory, setOneShotHistory] = useState([]);
   const [oneShotVerifyBusy, setOneShotVerifyBusy] = useState(false);
   const [oneShotVerifyStatus, setOneShotVerifyStatus] = useState("");
+  const [videoFile, setVideoFile] = useState(null);
+  const [videoOutputAudit, setVideoOutputAudit] = useState(null);
+  const [videoOutputBusy, setVideoOutputBusy] = useState(false);
+  const [videoOutputStatus, setVideoOutputStatus] = useState("");
   const [sceneRepairing, setSceneRepairing] = useState(false);
   const [sceneRepairPreview, setSceneRepairPreview] = useState(null);
   const [identityAuditing, setIdentityAuditing] = useState(false);
@@ -574,6 +578,83 @@ export default function App() {
       setOneShotVerifyStatus(error.message || "One-shot verification and repair failed.");
     } finally {
       setOneShotVerifyBusy(false);
+    }
+  }
+
+  async function extractVideoFrames(file, sampleCount = 10) {
+    if (!file || !(file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|avi)$/i.test(file.name))) throw new Error("Choose a supported video file.");
+    if (file.size > 250 * 1024 * 1024) throw new Error("Video is larger than 250 MB. Choose a smaller export.");
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = objectUrl;
+    try {
+      await new Promise((resolve, reject) => {
+        const timeout = window.setTimeout(() => reject(new Error("Timed out reading video metadata. Try an MP4 or WebM export.")), 20000);
+        video.onloadedmetadata = () => { window.clearTimeout(timeout); resolve(); };
+        video.onerror = () => { window.clearTimeout(timeout); reject(new Error("This browser could not read the video. Try an MP4 or WebM file.")); };
+      });
+      const durationSeconds = Number(video.duration);
+      if (!Number.isFinite(durationSeconds) || durationSeconds <= 0.1) throw new Error("The selected video has no usable duration.");
+      const count = Math.min(12, Math.max(3, sampleCount));
+      const start = Math.min(0.05, durationSeconds * 0.05);
+      const end = Math.max(start, durationSeconds - Math.min(0.05, durationSeconds * 0.05));
+      const times = Array.from({ length: count }, (_, i) => count === 1 ? start : start + (end - start) * i / (count - 1));
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("Could not initialize the video frame sampler.");
+      const scale = Math.min(1, 640 / Math.max(video.videoWidth || 640, video.videoHeight || 640));
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      const frames = [];
+      for (const timestamp of times) {
+        await new Promise((resolve, reject) => {
+          const timeout = window.setTimeout(() => reject(new Error(`Timed out sampling video at ${timestamp.toFixed(1)}s.`)), 15000);
+          video.onseeked = () => { window.clearTimeout(timeout); resolve(); };
+          video.onerror = () => { window.clearTimeout(timeout); reject(new Error("Video decoding failed while sampling frames.")); };
+          video.currentTime = timestamp;
+        });
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        frames.push({ timestamp, mimeType: "image/jpeg", base64: dataUrl.split(",")[1] });
+      }
+      return { frames, durationSeconds };
+    } finally {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  async function verifyGeneratedVideo() {
+    if (!localStatus.ok) { setVideoOutputStatus("Ollama is not connected. Start Ollama and try again."); return; }
+    const originalScenario = String(scriptDraft || scenario || summaryText || "").trim();
+    const approvedPrompt = String(completeVideoPrompt || "").trim();
+    if (!videoFile || !originalScenario || !approvedPrompt) {
+      setVideoOutputStatus("Select a generated video and provide both the original scenario and approved master prompt.");
+      return;
+    }
+    setVideoOutputBusy(true);
+    setVideoOutputAudit(null);
+    setVideoOutputStatus("Sampling up to 10 frames from the generated video…");
+    try {
+      const { frames, durationSeconds } = await extractVideoFrames(videoFile, 10);
+      setVideoOutputStatus(`Comparing ${frames.length} sampled frames against the original scenario and approved prompt…`);
+      const response = await fetch("/api/video/verify-output", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ originalScenario, approvedPrompt, frames, model: visionModel })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Generated video verification failed.");
+      setVideoOutputAudit({ ...data, durationSeconds, fileName: videoFile.name });
+      setVideoOutputStatus(data.passed ? "Visual sample review passed. This does not certify audio or unsampled moments." : `Visual review complete · ${data.score}/100. Review findings and inspect the full video before approval.`);
+    } catch (error) {
+      setVideoOutputStatus(error.message || "Could not verify the generated video.");
+    } finally {
+      setVideoOutputBusy(false);
     }
   }
 
@@ -1261,7 +1342,7 @@ export default function App() {
                   <WandSparkles size={15}/>{completeVideoPromptBusy ? "Generating one-shot master prompt…" : "Generate one-shot master prompt"}
                 </button>
                 {completeVideoPrompt && <>
-                  <label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => { setCompleteVideoPrompt(e.target.value); setOneShotAudit(null); setOneShotVerifyStatus("Prompt edited. Re-run verification before approval."); }} rows={16}/></label>
+                  <label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => { setCompleteVideoPrompt(e.target.value); setOneShotAudit(null); setVideoOutputAudit(null); setVideoOutputStatus("Master prompt edited. Re-run generated-video verification."); setOneShotVerifyStatus("Prompt edited. Re-run verification before approval."); }} rows={16}/></label>
                   <div className="scene-generate-row">
                     <button className="toolbar-btn" onClick={() => navigator.clipboard.writeText(completeVideoPrompt)}><Copy size={14}/> Copy master prompt</button>
                     {oneShotOriginalPrompt && completeVideoPrompt !== oneShotOriginalPrompt && <button className="toolbar-btn" onClick={() => { setCompleteVideoPrompt(oneShotOriginalPrompt); setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus("Restored the original generated prompt. Re-run verification."); }}>Restore original version</button>}
@@ -1283,6 +1364,21 @@ export default function App() {
                   {oneShotAudit.limitations?.length > 0 && <div className="one-shot-limitations"><b>Source limitations</b><ul>{oneShotAudit.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
                   <details className="one-shot-history"><summary>Verification and repair history ({oneShotHistory.length} rounds)</summary>{oneShotHistory.map(item => <div key={item.iteration}><b>Round {item.iteration} · {item.score}/100</b><p>{item.audit.summary}</p></div>)}</details>
                 </div>}
+                <div className="video-output-review">
+                  <div className="video-output-heading"><Film size={17}/><div><b>Generated video output verification</b><small>Compare the actual rendered video with the original scenario and approved master prompt.</small></div></div>
+                  <label className="video-file-picker"><Upload size={15}/><span>{videoFile ? videoFile.name : "Choose generated video (MP4 / WebM recommended)"}</span><input type="file" accept="video/*" onChange={e => { const file = e.target.files?.[0] || null; setVideoFile(file); setVideoOutputAudit(null); setVideoOutputStatus(file ? `Selected ${file.name}. Ready for sampled-frame review.` : ""); }}/></label>
+                  <div className="video-output-actions"><button className="director-button" onClick={verifyGeneratedVideo} disabled={videoOutputBusy || !videoFile || !completeVideoPrompt || !localStatus.ok}><Film size={14}/>{videoOutputBusy ? "Analyzing sampled frames…" : "Verify generated video"}</button><span>Maximum 250 MB · up to 10 sampled frames</span></div>
+                  <p className="video-output-disclaimer">Important: this is a sampled-frame visual audit, not full-video certification. It cannot verify dialogue, audio, lip-sync, exact motion between samples, or events that occur between sampled frames.</p>
+                  {videoOutputStatus && <p className="director-status">{videoOutputStatus}</p>}
+                  {videoOutputAudit && <div className="video-output-results">
+                    <div className="one-shot-score"><strong>{videoOutputAudit.score}/100</strong><span>{videoOutputAudit.passed ? "Sampled visual checks passed" : "Visual corrections or review required"}</span></div>
+                    <p className="video-output-meta">{videoOutputAudit.fileName} · {videoOutputAudit.durationSeconds.toFixed(1)}s · {videoOutputAudit.sampledFrames.length} frames · {videoOutputAudit.model}</p>
+                    <div className="one-shot-category-grid">{videoOutputAudit.categories.map(item => <div className="one-shot-category" key={item.id}><div><b>{item.label}</b><span>{item.earned}/{item.weight}</span></div><small className={`audit-status-${item.status}`}>{item.status.toUpperCase()}</small><p>{item.evidence}</p>{item.issues.length > 0 && <ul>{item.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}</div>)}</div>
+                    {videoOutputAudit.findings.length > 0 && <div className="one-shot-findings"><b>Observed video findings</b>{videoOutputAudit.findings.map((finding, i) => <div key={i}><strong>{finding.severity.toUpperCase()} · {finding.category}{finding.timestamp !== null ? ` · ${finding.timestamp.toFixed(1)}s` : ""}</strong><p>{finding.issue}</p><small>Suggested correction: {finding.correction}</small>{finding.evidence && <small>Evidence: {finding.evidence}</small>}</div>)}</div>}
+                    {videoOutputAudit.limitations.length > 0 && <div className="one-shot-limitations"><b>Verification limitations</b><ul>{videoOutputAudit.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+                    <details className="one-shot-history"><summary>Sampled frame timestamps ({videoOutputAudit.sampledFrames.length})</summary><p>{videoOutputAudit.sampledFrames.map(item => `${item.frame}: ${item.timestamp_seconds.toFixed(1)}s`).join(" · ")}</p></details>
+                  </div>}
+                </div>
               </div>
               <div className="scene-list">{scenes.map((scene, index) => <button key={scene.id} className={`scene-tab ${scene.id === activeSceneId ? "active" : ""}`} onClick={() => { setActiveSceneId(scene.id); setSceneRepairPreview(null); }}><span className="scene-number">{String(index + 1).padStart(2, "0")}</span><span><b>{scene.title || `Scene ${index + 1}`}</b><small>{scene.location || "Location not set"} · {scene.duration || 0}s</small></span><span className={`scene-prompt-state ${scene.prompt ? "ready" : ""}`}>{scene.prompt ? "Prompt ready" : "Not generated"}</span></button>)}</div>
               {activeScene && <div className="scene-editor">

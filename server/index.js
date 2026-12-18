@@ -2,6 +2,7 @@ import { buildPromptContinuityContext } from "../src/prompt-continuity.js";
 import { calculateReadinessScore } from "../src/readiness-score.js";
 import { scoreSceneDivision } from "../src/scene-division-score.js";
 import { calculateOneShotScore } from "../src/one-shot-score.js";
+import { calculateVideoOutputScore } from "../src/video-output-score.js";
 import express from "express";
 
 const app = express();
@@ -936,6 +937,44 @@ Rules:
     res.json({ prompt: revised.trim(), model: selectedModel, provider: "ollama" });
   } catch (error) {
     const message = error.message || "One-shot prompt repair failed.";
+    res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
+  }
+});
+
+
+app.post("/api/video/verify-output", async (req, res) => {
+  const { originalScenario, approvedPrompt, frames = [], model } = req.body || {};
+  const source = String(originalScenario || "").trim();
+  const prompt = String(approvedPrompt || "").trim();
+  if (!source || !prompt) return res.status(400).json({ error: "The original scenario and approved master prompt are both required." });
+  if (source.length > 30000 || prompt.length > 60000) return res.status(413).json({ error: "Scenario or prompt exceeds the supported length." });
+  if (!Array.isArray(frames) || frames.length < 3 || frames.length > 12) return res.status(400).json({ error: "Provide between 3 and 12 sampled video frames." });
+  let totalBytes = 0;
+  for (const frame of frames) {
+    if (!frame?.base64 || !Number.isFinite(Number(frame.timestamp))) return res.status(400).json({ error: "Every frame needs image data and a timestamp." });
+    if (!/^image\/(jpeg|png|webp)$/.test(String(frame.mimeType || "image/jpeg"))) return res.status(400).json({ error: "Frames must be JPEG, PNG, or WebP images." });
+    if (frame.base64.length > 7_000_000) return res.status(413).json({ error: "A sampled frame is too large. Reduce the frame resolution and retry." });
+    totalBytes += frame.base64.length;
+  }
+  if (totalBytes > 36_000_000) return res.status(413).json({ error: "Combined frame data is too large. Use fewer or smaller samples." });
+  const selectedModel = String(model || DEFAULT_VISION_MODEL).trim();
+  const frameImages = frames.map(frame => String(frame.base64).replace(/^data:image\/(?:jpeg|png|webp);base64,/, ""));
+  const frameIndex = frames.map((frame, index) => ({ frame: index + 1, timestamp_seconds: Number(Number(frame.timestamp).toFixed(2)) }));
+  const system = `You are a strict visual script supervisor evaluating an ACTUAL GENERATED VIDEO using only the supplied sampled frames. The original scenario is story authority; the approved master prompt is the intended visual execution. Compare visible evidence in the supplied frames against both. Do not infer events between samples or claim an action happened if the frames do not show evidence. Do not reward the prompt's description as proof that the video contains it. Assess only what is visibly supported. If a category cannot be confidently verified from these sparse samples, mark partial and explain the sampling limitation; never guess pass. Return ONLY JSON with exactly this shape: {"summary":"...","categories":[{"id":"story_beat_visibility|character_identity|wardrobe_appearance|prop_continuity|environment_continuity|action_physics|visual_effects|ending_match","status":"pass|partial|fail","evidence":"...","issues":[]}],"findings":[{"severity":"critical|high|medium|low","category":"...","issue":"...","correction":"...","timestamp":0,"evidence":"..."}],"limitations":[]}. Include exactly eight unique categories, one for each required id. Pass only when the supplied frames visibly support the expected visual requirements; partial when evidence is incomplete; fail when visible evidence contradicts the source/prompt or a key visible requirement is absent. Findings must cite frame number and timestamp when possible. Keep claims conservative. Do NOT assess dialogue, Mandarin pronunciation, audio, music, lip synchronization, exact motion between sampled frames, or any unsampled part of the video; explicitly list these limitations. Do not treat absence from a sampled frame as proof that an event never occurs.`;
+  const user = { original_scenario: source, approved_master_prompt: prompt, sampled_frame_index: frameIndex, review_instruction: "Compare the visible video frames against the original scenario and approved prompt. Identify actual visual mismatches, not hypothetical prompt risks." };
+  try {
+    const raw = await ollamaChat({ model: selectedModel, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(user, null, 2), images: frameImages }], options: { temperature: 0.1 }, keep_alive: "5m", format: "json" });
+    let parsed;
+    try { parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+    catch { throw new Error("The vision model returned invalid JSON. Retry with a compatible vision model."); }
+    const expected = ["story_beat_visibility", "character_identity", "wardrobe_appearance", "prop_continuity", "environment_continuity", "action_physics", "visual_effects", "ending_match"];
+    if (!Array.isArray(parsed.categories) || parsed.categories.length !== 8 || new Set(parsed.categories.map(item => item?.id)).size !== 8 || expected.some(id => !parsed.categories.some(item => item.id === id)) || !Array.isArray(parsed.findings)) {
+      throw new Error("The vision model did not return all eight required visual review categories. Retry the verification.");
+    }
+    const result = calculateVideoOutputScore(parsed);
+    res.json({ ...result, sampledFrames: frameIndex, model: selectedModel, provider: "ollama", verifiedAt: new Date().toISOString() });
+  } catch (error) {
+    const message = error.message || "Generated video verification failed.";
     res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
   }
 });

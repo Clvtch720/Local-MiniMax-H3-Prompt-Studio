@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.22.0 — Generated video output verification
+- Added local video upload and browser-based sampling of up to 10 representative frames.
+- Added a vision-model endpoint that compares sampled frames against the original scenario and approved master prompt.
+- Added eight-category visual output scoring with deterministic local score calculation, timestamped findings, and explicit uncertainty handling.
+- Added file-size, frame-count, image-size, and payload-size validation.
+- Explicitly scopes the audit to sampled visual evidence; dialogue, audio, lip-sync, unsampled moments, and exact motion between frames are not certified.
+- Added regression tests for scoring, false-pass prevention, API validation, and UI limitations.
+
 ## 2.21.0 — One-shot verification and iterative auto-repair
 - Added source-first unified master prompt generation directly from the original scenario.
 - Removed the hard-coded 30-second target and requirement to generate every individual scene prompt before master prompt generation.

@@ -432,3 +432,12 @@ The panel shows optimization history and the stop reason. A score above 95 does 
 - Requires a score strictly above 95, no remaining structural checks, and no medium/high findings before approval can be enabled.
 - Supplies the confirmed scene breakdown to Shot Intelligence and expands autonomous optimization to eight repair cycles.
 - Shows remaining structural checks and their point deductions in the Shot Intelligence panel.
+
+
+## v2.22.0 — Generated video output verification
+
+After generating a video, open the One-Shot Prompt panel, upload the rendered video, and choose **Verify generated video**. The browser samples up to 10 frames and sends those images to the configured Ollama vision model. The server compares visible evidence with the original scenario and approved master prompt, then calculates a deterministic score across eight visual categories.
+
+This is a sampled-frame visual audit only. It does not verify audio, spoken dialogue, Mandarin pronunciation, lip synchronization, exact motion between sampled frames, or events not visible in the sampled frames. A 100/100 result means only that all sampled-frame rubric checks passed; it is not a guarantee of the full video.
+
+The video is processed locally in the browser and frame images are sent to the configured local Ollama endpoint. The original video file is not uploaded to a cloud service by this feature.
