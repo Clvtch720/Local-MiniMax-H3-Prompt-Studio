@@ -65,3 +65,11 @@ Validation executed for v2.26.0 in the packaging environment:
 - React JSX transpilation syntax check: passed.
 - Vite production build: not run because project dependencies are not installed in this environment.
 - Live FreeVideo / ComfyUI generation: not exercised; requires the user's local FreeVideo runtime and model setup.
+
+## v2.27.0 prompt-layer validation
+- Automated tests: 67 passed, 0 failed.
+- `node --check server/index.js`: passed.
+- React JSX transpilation syntax check: passed.
+- Global positive/negative and per-scene positive/negative layers are assembled deterministically and persisted in project data.
+- Live Ollama generation and live FreeVideo rendering were not run in this environment.
+- Vite production build was not run because project dependencies are not installed in this environment.
