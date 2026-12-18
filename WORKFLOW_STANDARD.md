@@ -135,3 +135,14 @@ Run the eight-category verification rubric and use the locally calculated score.
 After the approved one-shot master prompt has been rendered, users may upload the generated video to the output-review panel. The browser samples up to 10 frames from the local video and sends those frame images, the original scenario, and the approved prompt to the configured Ollama vision model. The server validates the payload and calculates a deterministic score across eight visual categories.
 
 A 100/100 score applies only to the sampled visual frames. It is not a full-video certificate and does not verify dialogue, audio, music, lip synchronization, exact motion between samples, or unsampled events. Uncertain categories must be marked partial; missing categories default to failure. Human review of the complete render remains required. See `docs/VIDEO_OUTPUT_VERIFICATION_STANDARD.md`.
+
+
+## Generated-video correction loop (v2.23)
+1. Run sampled-frame output verification against the original scenario and approved master prompt.
+2. If findings exist, generate a correction plan from those findings only.
+3. Review each bounded time range and edit its replacement prompt before copying it to an external video generator.
+4. Keep character identity, wardrobe, props, environment, lighting, style, screen direction, and camera axis consistent with the approved master prompt.
+5. Render the segment externally, replace it in the edit, and re-run sampled-frame verification on the revised output.
+6. Manually review findings without reliable timestamps and inspect the full video; sparse samples do not establish exact defect boundaries.
+
+The application does not automatically render, splice, or replace video. Segment timestamps are proposed edit windows and must be checked against the actual source video and the external generator's capabilities.

@@ -1,9 +1,9 @@
-# Workflow Test Report — v2.22.0
+# Workflow Test Report — v2.23.0
 
 ## Automated result
 
 - Command: `node --test` (same suite invoked by `npm test`).
-- Result: **52 passed, 0 failed**.
+- Result: **56 passed, 0 failed**.
 - `node --check server/index.js`: passed.
 - React JSX syntax transpilation using the available TypeScript JSX parser: passed.
 - ZIP integrity: checked after packaging.
@@ -23,3 +23,18 @@
 - A live Ollama vision request and actual generated-video review were not run.
 - Browser decoding support depends on the user's browser and video codec. MP4/H.264 or WebM is recommended.
 - The video verifier inspects up to 10 sampled frames; it cannot certify audio, dialogue, lip synchronization, exact motion between frames, or unsampled events. Human review of the full render remains required.
+
+
+## New v2.23.0 coverage
+
+- Correction planner requires the original scenario, approved master prompt, verified findings, and valid video duration.
+- Proposed segment ranges are constrained to the video duration and invalid ranges are rejected.
+- Every finding must be assigned exactly once to a correction segment or manual-review item.
+- UI supports editable per-segment prompts, individual copy, and bulk copy.
+- UI and documentation explicitly state that rendering and clip replacement happen in an external video tool.
+
+## v2.23.0 verification limitations
+
+- The correction-plan endpoint was covered by static contract tests; a live Ollama correction-plan generation was not run in this environment.
+- Vite production build remains unverified because dependencies could not be installed in the prior environment (network install timed out and the local cache lacked `@vitejs/plugin-react`).
+- Proposed timestamps are approximate anchors derived from sparse sampled-frame findings, not verified edit boundaries. Inspect the full video and adjust ranges before external regeneration.
