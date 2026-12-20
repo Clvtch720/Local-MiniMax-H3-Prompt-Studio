@@ -34,6 +34,8 @@ app.get("/api/health", async (_req, res) => {
     const data = await response.json();
     res.json({
       ok: true,
+      appVersion: "2.29.3",
+      api: "express-local",
       provider: "ollama",
       models: (data.models || []).map((m) => m.name),
       defaultModel: DEFAULT_MODEL,
@@ -807,7 +809,7 @@ Rules:
 });
 
 app.post("/api/one-shot/generate", async (req, res) => {
-  const { originalScenario, scenes = [], style = "Cinematic realism", aspect = "16:9", model } = req.body || {};
+  const { originalScenario, sourceLabel = "user-provided scenario", scenes = [], style = "Cinematic realism", aspect = "16:9", model } = req.body || {};
   const source = String(originalScenario || "").trim();
   if (!source) return res.status(400).json({ error: "Provide the original scenario before generating a one-shot prompt." });
   if (source.length > 30000) return res.status(413).json({ error: "Original scenario exceeds 30,000 characters. Split the episode or shorten the source." });
@@ -849,6 +851,8 @@ Write a single complete, coherent, copy-ready prompt with headings for source-fa
         { role: "system", content: system },
         { role: "user", content: JSON.stringify({
           original_scenario_verbatim: source,
+          source_label: String(sourceLabel || "user-provided scenario"),
+          mandatory_source_use: "The prompt must visibly describe the exact events, characters, relationships, props, locations, chronology, ending, and dialogue present in original_scenario_verbatim. Do not replace the source with generic cinematic instructions. If the source contains named people, use those exact names. If it contains dialogue, preserve the exact wording and original language.",
           optional_scene_context_not_authoritative: compactScenes,
           visual_style_preference: style,
           aspect_ratio_preference: aspect,
@@ -858,7 +862,9 @@ Write a single complete, coherent, copy-ready prompt with headings for source-fa
       options: { temperature: 0.25 },
       keep_alive: "5m"
     });
-    res.json({ prompt: prompt.trim(), model: selectedModel, provider: "ollama", sourceCharacters: source.length, sceneContextCount: compactScenes.length });
+    const sourceBlock = `\n\n### AUTHORITATIVE ORIGINAL SCENARIO — VERBATIM\nThe following source text is the story authority. Preserve its characters, events, chronology, dialogue, props, locations, and ending exactly; do not invent or omit story beats.\n\n${source}`;
+    const finalPrompt = `${prompt.trim()}${sourceBlock}`;
+    res.json({ prompt: finalPrompt, model: selectedModel, provider: "ollama", sourceCharacters: source.length, sceneContextCount: compactScenes.length, sourceLabel: String(sourceLabel || "user-provided scenario") });
   } catch (error) {
     const message = error.message || "One-shot prompt generation failed.";
     res.status(/not found|pull model/i.test(message) ? 400 : 502).json({ error: message });
@@ -1109,6 +1115,14 @@ app.post("/api/freevideo/history", async (req, res) => {
   } catch (error) {
     res.status(502).json({ error: error.message || "Could not read FreeVideo job history." });
   }
+});
+
+// Return actionable JSON for unknown API paths instead of Express' default HTML 404.
+app.use("/api", (req, res) => {
+  res.status(404).json({
+    error: `API route not found: ${req.method} ${req.originalUrl}. The frontend and local API server may be from different project versions. Stop old Node/Vite terminals and restart with npm run dev.`,
+    appVersion: "2.29.3"
+  });
 });
 
 app.listen(PORT, "127.0.0.1", () => {

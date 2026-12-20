@@ -1,3 +1,15 @@
+## v2.29.3 — Scenario source fidelity fix
+- Fixes one-shot source selection so an edited Main Scenario takes precedence over a stale imported screenplay draft.
+- Retains the Script-to-scenes draft as the source when the Main Scenario is still the untouched starter example.
+- Shows which source field was sent to Ollama and how many source characters were included.
+- Strengthens the generation instruction to require named characters, events, chronology, props, locations, and exact dialogue from the source.
+- Appends the authoritative original scenario verbatim to the generated master prompt so the video model receives the actual story, not only generalized production guidance.
+- Updates regression tests for source selection and verbatim source preservation.
+
+## v2.29.1
+- Fixes one-shot master prompt generation feedback: status and errors now appear directly below the Generate button.
+- Handles unreadable API responses and empty Ollama responses with actionable messages.
+
 ## 2.29.0
 - Strengthened one-shot verification with source-fact ledger, semantic contradiction review, action/prop state continuity, dialogue attribution, and camera/motion conflict checks.
 - Improved repair instructions to resolve conflicts without changing source-required events.
@@ -81,3 +93,9 @@
 - Added realistic live-action defaults covering identity, wardrobe, environment, prop ownership, anatomy, weight, gravity, contact, temporal stability, and common visual defects.
 - Scene prompt generation now combines global rules, scene-specific rules, and the generated scene action into one copy-ready unified prompt for FreeVideo.
 - Global and per-scene prompt rules persist in browser drafts and project JSON exports; older projects receive safe defaults.
+
+## v2.29.2 — One-shot API 404 diagnostics
+- Confirms the local API build version through `/api/health`.
+- Adds a JSON fallback for unknown `/api/*` routes so stale/mismatched API servers report actionable details.
+- Improves one-shot generation errors to identify the exact missing route and explain the likely old-server/port-3001 mismatch.
+- Allows the Vite API proxy target to be overridden with `MH3_API_TARGET`.
