@@ -265,6 +265,7 @@ export default function App() {
   const [sceneStatus, setSceneStatus] = useState("");
   const [completeVideoPrompt, setCompleteVideoPrompt] = useState("");
   const [completeVideoPromptBusy, setCompleteVideoPromptBusy] = useState(false);
+  const [oneShotGenerateStatus, setOneShotGenerateStatus] = useState("");
   const [oneShotOriginalPrompt, setOneShotOriginalPrompt] = useState("");
   const [oneShotAudit, setOneShotAudit] = useState(null);
   const [oneShotHistory, setOneShotHistory] = useState([]);
@@ -532,27 +533,50 @@ export default function App() {
   }
 
 
+  function getOneShotSourceScenario() {
+    const primaryScenario = String(scenario || "").trim();
+    const screenplayDraft = String(scriptDraft || "").trim();
+    const fallbackSummary = String(summaryText || "").trim();
+    // Prefer a scenario the user has actually edited. If the main field is still
+    // the untouched starter example, use the imported screenplay draft instead.
+    if (primaryScenario && primaryScenario !== initialScenario.trim()) return primaryScenario;
+    return screenplayDraft || primaryScenario || fallbackSummary;
+  }
+
   async function generateCompleteVideoPrompt() {
-    if (!localStatus.ok) { setSceneStatus("Ollama is not connected. Start Ollama and try again."); return; }
-    const originalScenario = String(scriptDraft || scenario || summaryText || "").trim();
-    if (!originalScenario) { setSceneStatus("Add the original scenario or screenplay before generating the one-shot prompt."); return; }
+    setOneShotGenerateStatus("");
+    if (!localStatus.ok) { setOneShotGenerateStatus("Ollama is not connected. Start Ollama, then retry."); return; }
+    const originalScenario = getOneShotSourceScenario();
+    if (!originalScenario) { setOneShotGenerateStatus("No source scenario found. Paste your story into the main Scenario or Script-to-scenes importer first."); return; }
+    const sourceLabel = originalScenario === String(scenario || "").trim() ? "Main Scenario" : "Script-to-scenes screenplay draft";
     setCompleteVideoPromptBusy(true);
-    setSceneStatus("Generating one unified master prompt directly from the original scenario…");
+    setOneShotGenerateStatus(`Using ${sourceLabel} (${originalScenario.length.toLocaleString()} characters). Connecting to Ollama…`);
     setOneShotAudit(null); setOneShotHistory([]); setOneShotVerifyStatus(""); setOneShotApprovedFingerprint("");
     try {
       const response = await fetch("/api/one-shot/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ originalScenario, scenes: Array.isArray(scenes) ? scenes : [], style, aspect, model })
+        body: JSON.stringify({ originalScenario, sourceLabel, scenes: Array.isArray(scenes) ? scenes : [], style, aspect, model })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "One-shot prompt generation failed.");
-      setCompleteVideoPrompt(data.prompt || "");
+      const raw = await response.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch {
+        const preview = String(raw || "").replace(/\s+/g, " ").slice(0, 180);
+        if (response.status === 404) {
+          throw new Error(`HTTP 404: the local API server did not recognize POST /api/one-shot/generate. This route exists in v2.29.2, so an older/different server is probably running on port 3001. Stop all old app terminals, extract this version into a fresh folder, then run npm run dev. Server response: ${preview || "(empty)"}`);
+        }
+        throw new Error(`Generation endpoint returned a non-JSON response (HTTP ${response.status}). Check the local API server and Vite proxy. Response: ${preview || "(empty)"}`);
+      }
+      if (!response.ok) throw new Error(data.error || `One-shot generation failed (HTTP ${response.status}).`);
+      const generated = String(data.prompt || "").trim();
+      if (!generated) throw new Error("Ollama responded successfully but returned an empty prompt. Try another installed model.");
+      setCompleteVideoPrompt(generated);
       setOneShotApprovedFingerprint("");
-      setOneShotOriginalPrompt(data.prompt || "");
+      setOneShotOriginalPrompt(generated);
+      setOneShotGenerateStatus(`Master prompt generated from ${sourceLabel} (${originalScenario.length.toLocaleString()} source characters). Your editable prompt is shown below.`);
       setSceneStatus("Unified one-shot master prompt generated from the original scenario. Run independent verification before production.");
     } catch (error) {
-      setSceneStatus(error.message || "Could not generate the one-shot master prompt.");
+      setOneShotGenerateStatus(error.message || "Could not generate the one-shot master prompt. Check Ollama and the app server logs.");
     } finally {
       setCompleteVideoPromptBusy(false);
     }
@@ -560,7 +584,7 @@ export default function App() {
 
   async function verifyAndAutoRepairOneShot() {
     if (!localStatus.ok) { setOneShotVerifyStatus("Ollama is not connected. Start Ollama and try again."); return; }
-    const originalScenario = String(scriptDraft || scenario || summaryText || "").trim();
+    const originalScenario = getOneShotSourceScenario();
     let candidate = String(completeVideoPrompt || "").trim();
     if (!originalScenario || !candidate) { setOneShotVerifyStatus("Both the original scenario and a generated or pasted master prompt are required."); return; }
     setOneShotVerifyBusy(true);
@@ -662,7 +686,7 @@ export default function App() {
 
   async function verifyGeneratedVideo() {
     if (!localStatus.ok) { setVideoOutputStatus("Ollama is not connected. Start Ollama and try again."); return; }
-    const originalScenario = String(scriptDraft || scenario || summaryText || "").trim();
+    const originalScenario = getOneShotSourceScenario();
     const approvedPrompt = String(completeVideoPrompt || "").trim();
     if (!videoFile || !originalScenario || !approvedPrompt) {
       setVideoOutputStatus("Select a generated video and provide both the original scenario and approved master prompt.");
@@ -700,7 +724,7 @@ export default function App() {
     try {
       const response = await fetch("/api/video/correction-plan", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ originalScenario: String(scriptDraft || scenario || summaryText || "").trim(), approvedPrompt: String(completeVideoPrompt || "").trim(), findings: videoOutputAudit.findings, durationSeconds: videoOutputAudit.durationSeconds, model })
+        body: JSON.stringify({ originalScenario: getOneShotSourceScenario(), approvedPrompt: String(completeVideoPrompt || "").trim(), findings: videoOutputAudit.findings, durationSeconds: videoOutputAudit.durationSeconds, model })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not create the correction plan.");
@@ -766,7 +790,7 @@ export default function App() {
         setFreeVideoStatus("The selected node mapping does not match the detected FreeVideoGenerate text input. Reload the workflow to restore its automatic mapping."); return;
       }
     } catch (error) { setFreeVideoStatus(error.message); return; }
-    if (!oneShotAudit?.passed || oneShotAudit.score !== 100 || oneShotApprovedFingerprint !== `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}`) { setFreeVideoStatus("Production is locked. Verify the current one-shot prompt to 100/100 and explicitly approve it before submitting to FreeVideo."); return; }
+    if (!oneShotAudit?.passed || oneShotAudit.score !== 100 || oneShotApprovedFingerprint !== `${getOneShotSourceScenario()}::${String(completeVideoPrompt || "").trim()}`) { setFreeVideoStatus("Production is locked. Verify the current one-shot prompt to 100/100 and explicitly approve it before submitting to FreeVideo."); return; }
     if (!freeVideoNodeId.trim()) { setFreeVideoStatus("Load a valid FreeVideo API workflow first."); return; }
     setFreeVideoBusySegment(segment.id); setFreeVideoStatus(`Submitting ${segment.id} to FreeVideo…`);
     try {
@@ -1508,6 +1532,7 @@ export default function App() {
                 <button className="director-button" onClick={generateCompleteVideoPrompt} disabled={completeVideoPromptBusy || sceneGenerating || !localStatus.ok}>
                   <WandSparkles size={15}/>{completeVideoPromptBusy ? "Generating one-shot master prompt…" : "Generate one-shot master prompt"}
                 </button>
+                {oneShotGenerateStatus && <p className="director-status" role="status" aria-live="polite">{oneShotGenerateStatus}</p>}
                 {completeVideoPrompt && <>
                   <label className="field spaced"><span>Unified master video prompt · editable</span><textarea className="scene-prompt-output" value={completeVideoPrompt} onChange={e => { setCompleteVideoPrompt(e.target.value); setOneShotAudit(null); setOneShotApprovedFingerprint(""); setVideoOutputAudit(null); setVideoOutputStatus("Master prompt edited. Re-run generated-video verification."); setOneShotVerifyStatus("Prompt edited. Re-run verification before approval."); }} rows={16}/></label>
                   <div className="scene-generate-row">
@@ -1530,7 +1555,7 @@ export default function App() {
                   {oneShotAudit.findings?.length > 0 && <div className="one-shot-findings"><b>Outstanding findings</b>{oneShotAudit.findings.map((finding, i) => <div key={i}><strong>{finding.severity.toUpperCase()} · {finding.category}</strong><p>{finding.issue}</p><small>Correction: {finding.correction}</small></div>)}</div>}
                   {oneShotAudit.limitations?.length > 0 && <div className="one-shot-limitations"><b>Source limitations</b><ul>{oneShotAudit.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
                   <details className="one-shot-history"><summary>Verification and repair history ({oneShotHistory.length} rounds)</summary>{oneShotHistory.map(item => <div key={item.iteration}><b>Round {item.iteration} · {item.score}/100</b><p>{item.audit.summary}</p></div>)}</details>
-                  <div className={`workflow-gate ${oneShotApprovedFingerprint === `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}` ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{oneShotApprovedFingerprint === `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}` ? "One-shot prompt approved" : "Production approval required"}</b><p>{oneShotAudit.passed && oneShotAudit.score === 100 ? "All prompt checks passed. Explicit approval is required before production submission." : "FreeVideo submission remains locked until the current prompt reaches 100/100."}</p></div><div className="workflow-gate-actions"><button className="director-button" onClick={() => { const fingerprint = `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}`; if (!oneShotAudit?.passed || oneShotAudit.score !== 100) return; setOneShotApprovedFingerprint(fingerprint); setOneShotVerifyStatus("Approved: this exact scenario and prompt are unlocked for production. Any edit requires re-verification and approval."); }} disabled={!oneShotAudit?.passed || oneShotAudit.score !== 100 || oneShotVerifyBusy || oneShotApprovedFingerprint === `${String(scriptDraft || scenario || summaryText || "").trim()}::${String(completeVideoPrompt || "").trim()}`}><Check size={14}/> Approve 100/100 prompt</button></div></div>
+                  <div className={`workflow-gate ${oneShotApprovedFingerprint === `${getOneShotSourceScenario()}::${String(completeVideoPrompt || "").trim()}` ? "is-locked" : "is-unlocked"}`}><div className="workflow-gate-copy"><b>{oneShotApprovedFingerprint === `${getOneShotSourceScenario()}::${String(completeVideoPrompt || "").trim()}` ? "One-shot prompt approved" : "Production approval required"}</b><p>{oneShotAudit.passed && oneShotAudit.score === 100 ? "All prompt checks passed. Explicit approval is required before production submission." : "FreeVideo submission remains locked until the current prompt reaches 100/100."}</p></div><div className="workflow-gate-actions"><button className="director-button" onClick={() => { const fingerprint = `${getOneShotSourceScenario()}::${String(completeVideoPrompt || "").trim()}`; if (!oneShotAudit?.passed || oneShotAudit.score !== 100) return; setOneShotApprovedFingerprint(fingerprint); setOneShotVerifyStatus("Approved: this exact scenario and prompt are unlocked for production. Any edit requires re-verification and approval."); }} disabled={!oneShotAudit?.passed || oneShotAudit.score !== 100 || oneShotVerifyBusy || oneShotApprovedFingerprint === `${getOneShotSourceScenario()}::${String(completeVideoPrompt || "").trim()}`}><Check size={14}/> Approve 100/100 prompt</button></div></div>
                 </div>}
                 <div className="video-output-review">
                   <div className="video-output-heading"><Film size={17}/><div><b>Generated video output verification</b><small>Compare the actual rendered video with the original scenario and approved master prompt.</small></div></div>

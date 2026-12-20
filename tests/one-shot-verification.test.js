@@ -57,6 +57,21 @@ test("UI supports iterative verify and auto-repair with a bounded five-round loo
   assert.match(app, /oneShotHistory/);
 });
 
+test("one-shot generation uses the edited main scenario before stale screenplay drafts", () => {
+  const app = fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /function getOneShotSourceScenario\(\)/);
+  assert.match(app, /if \(primaryScenario && primaryScenario !== initialScenario\.trim\(\)\) return primaryScenario/);
+  assert.match(app, /return screenplayDraft \|\| primaryScenario \|\| fallbackSummary/);
+  assert.match(app, /Using \$\{sourceLabel\}/);
+});
+
+test("generated master prompt carries the exact original scenario as an authoritative block", () => {
+  const server = fs.readFileSync(new URL("../server/index.js", import.meta.url), "utf8");
+  assert.match(server, /mandatory_source_use/);
+  assert.match(server, /AUTHORITATIVE ORIGINAL SCENARIO — VERBATIM/);
+  assert.match(server, /\$\{source\}/);
+});
+
 test("one-shot generation does not require every individual scene prompt", () => {
   const app = fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   const start = app.indexOf("async function generateCompleteVideoPrompt()");
