@@ -474,7 +474,7 @@ One-shot generation now requires explicit global positive and negative rules plu
 The `POST /api/one-shot/generate` route is provided by the Express server in `server/index.js` and is proxied by Vite to `http://127.0.0.1:3001`. A 404 usually means an older/different API process is occupying port 3001, or the frontend was started without this version's API server.
 
 1. Stop every terminal running this app (press `Ctrl+C`).
-2. Open the newly extracted v2.29.3 folder — the folder that directly contains `package.json`.
+2. Open the newly extracted v2.29.4 folder — the folder that directly contains `package.json`.
 3. Run `npm install`, then `npm run dev` in that folder. Keep the terminal open; the command starts both Vite and the Express API.
 4. Open the Vite URL printed by that terminal, then visit `http://127.0.0.1:3001/api/health`. A healthy API response includes `"appVersion":"2.29.3"`.
 5. If port 3001 is occupied by another project, stop that process or set `MH3_API_TARGET` to the correct API host before starting Vite.

@@ -34,7 +34,7 @@ app.get("/api/health", async (_req, res) => {
     const data = await response.json();
     res.json({
       ok: true,
-      appVersion: "2.29.3",
+      appVersion: "2.29.4",
       api: "express-local",
       provider: "ollama",
       models: (data.models || []).map((m) => m.name),
@@ -831,8 +831,9 @@ SOURCE AUTHORITY:
 - The original scenario is the sole authority for plot, characters, actions, dialogue, chronology, locations, and props.
 - Scene notes and existing per-scene prompts are optional secondary context. They may clarify production interpretation but must never override or silently alter the original scenario.
 - If the original says the screenplay is novel-style and has no storyboard, do not claim camera angles, shot list, or exact duration came from an approved storyboard.
-- Do not force a 30-second duration. If no target duration is explicitly supplied, do not invent an exact total runtime. You may recommend a practical estimated runtime, clearly label it as an editorial estimate, and never compress dialogue/actions to fit.
-- Preserve every meaningful story beat, every named character, all supplied dialogue verbatim, character appearance, wardrobe, prop identity/ownership, location, and ending hook.
+- Do not force a 30-second duration. Runtime authority: honor an explicit total runtime stated anywhere in the original scenario. If the source explicitly specifies 600 seconds / 10 minutes, the finished video must target exactly 600 seconds. The source may omit per-scene durations; allocate the runtime across the supplied beats using restrained performance pauses, reactions, blocking, atmosphere, and transitions. Do not invent plot events or pad with unrelated material. If no total runtime is explicitly supplied, do not invent an exact runtime; label any estimate as an editorial recommendation.
+- Dialogue/audio language authority: explicit language requirements in the scenario override the language in which the scenario was typed. If the scenario says all dialogue and audio must be Chinese, write every spoken line, narration, voice-over, and vocalization in natural, fluent Mandarin Chinese (Simplified Chinese characters in the prompt). Translate English dialogue faithfully into Chinese, preserving intent, emotional tone, speaker, and sequence; do not leave English dialogue untranslated. No English speech, English voice-over, or English ad-libs. Non-verbal ambience, music, and sound effects may be used without spoken words. Keep character names consistent and do not translate or rename them inconsistently.
+- Preserve every meaningful story beat, every named character, character appearance, wardrobe, prop identity/ownership, location, chronology, and ending hook. Preserve dialogue verbatim only when no explicit translation/language requirement overrides the source wording; otherwise translate faithfully as specified above.
 - Never invent plot events, dialogue, supernatural effects, characters, locations, props, or outcomes.
 - Where technical details are unspecified, make restrained production recommendations and label them as production choices rather than source facts.
 - Resolve contradictions by following the original scenario and list unresolved ambiguities in a short "Production notes / unresolved source gaps" section. Do not silently guess.
@@ -843,7 +844,7 @@ MANDATORY POSITIVE / NEGATIVE / CONSISTENCY / SMOOTHNESS RULES:
 - Smoothness rules must preserve action anticipation, contact, follow-through, momentum, screen direction, character positions, prop state, and transition continuity. Do not invent intermediate story events.
 - Distinguish required source facts from restrained production recommendations. Never claim these textual rules guarantee perfect rendered video.
 OUTPUT:
-Write a single complete, coherent, copy-ready prompt with headings for source-faithful story/action progression, global positive rules, global negative rules, scene-specific positive/negative constraints, character identity locks, environment/prop continuity, realistic physics and smooth motion, cinematic direction, dialogue/audio, and final validation. Include a chronological beat sequence that covers the entire source. Keep the prompt detailed enough for production but avoid duplicating the same instructions. Use the source language for dialogue exactly; for Chinese dialogue, retain Chinese characters. Spoken language should match the source. The result must be one master prompt, not separate independent prompts.`;
+Write a single complete, coherent, copy-ready prompt with headings for source-faithful story/action progression, global positive rules, global negative rules, scene-specific positive/negative constraints, character identity locks, environment/prop continuity, realistic physics and smooth motion, cinematic direction, dialogue/audio, and final validation. Include a chronological beat sequence that covers the entire source. Keep the prompt detailed enough for production but avoid duplicating the same instructions. Explicit language requirements in the source take precedence over the language used to write the source: when Chinese is required, all spoken dialogue, narration, voice-over, and vocalizations must be natural Mandarin Chinese in Chinese characters; translate English dialogue faithfully rather than retaining English spoken lines. Honor any explicit total runtime, including 600 seconds / 10 minutes, and allocate time across the provided beats without adding plot. The result must be one master prompt, not separate independent prompts.`;
   try {
     const prompt = await ollamaChat({
       model: selectedModel,
@@ -852,11 +853,11 @@ Write a single complete, coherent, copy-ready prompt with headings for source-fa
         { role: "user", content: JSON.stringify({
           original_scenario_verbatim: source,
           source_label: String(sourceLabel || "user-provided scenario"),
-          mandatory_source_use: "The prompt must visibly describe the exact events, characters, relationships, props, locations, chronology, ending, and dialogue present in original_scenario_verbatim. Do not replace the source with generic cinematic instructions. If the source contains named people, use those exact names. If it contains dialogue, preserve the exact wording and original language.",
+          mandatory_source_use: "The prompt must visibly describe the exact events, characters, relationships, props, locations, chronology, ending, and dialogue present in original_scenario_verbatim. Do not replace the source with generic cinematic instructions. If the source explicitly requires a spoken language, obey it even if the scenario is written in English; translate dialogue faithfully into the required language. Honor an explicit total runtime. Do not add plot events to fill runtime.",
           optional_scene_context_not_authoritative: compactScenes,
           visual_style_preference: style,
           aspect_ratio_preference: aspect,
-          instruction: "Create the master prompt from the original scenario. Do not assume a fixed runtime or storyboard exists."
+          instruction: "Create the master prompt from the original scenario. Honor explicit total runtime and spoken-language requirements even when the scenario text is written in another language. Do not claim a storyboard exists when none was supplied."
         }, null, 2) }
       ],
       options: { temperature: 0.25 },
@@ -887,8 +888,8 @@ character_consistency: named characters' age/appearance/wardrobe/accessories and
 chronology_actions: every action and outcome appears in correct order with physically plausible continuity.
 environment_props: locations, time of day, prop identity, ownership, handling and state are consistent.
 camera_direction: cinematic guidance is usable and does not contradict source; if source has no storyboard, reasonable production choices are allowed when not falsely presented as source-approved.
-timing_transitions: no impossible compression, missing beats, unsupported exact runtime, or contradictory transitions. If source provides no duration, a clearly labeled estimate is acceptable.
-dialogue_audio: dialogue is preserved verbatim, assigned to correct speaker, and language/audio guidance does not alter it.
+timing_transitions: no impossible compression, missing beats, or contradictory transitions. Honor an explicit total runtime exactly; when scene durations are absent, pacing allocations may be labeled production recommendations. If source provides no total duration, a clearly labeled estimate is acceptable.
+dialogue_audio: every dialogue line is assigned to the correct speaker and preserves meaning, intent, and emotional tone. Explicit language requirements override source-text language; if Chinese is required, all spoken content must be natural Mandarin Chinese, with supplied English dialogue faithfully translated and no English spoken lines.
 h3_suitability: one coherent master prompt, actionable MiniMax H3 instructions, explicit positive and negative rules, realism, physical plausibility, smooth motion and temporal consistency, no fake claims about unsupported model parameters.
 ADDITIONAL REQUIRED CHECKS — SEMANTIC / ADVERSARIAL REVIEW:
 - Build a private source-fact ledger before scoring: list every named character, supplied appearance/wardrobe detail, location/time, prop and its owner/state, ordered action/outcome, exact dialogue line and ending beat. Compare each ledger item with the candidate; do not rely on keyword presence alone.
@@ -896,7 +897,7 @@ ADDITIONAL REQUIRED CHECKS — SEMANTIC / ADVERSARIAL REVIEW:
 - Check positive/negative conflicts at the same scope. A negative rule must not prohibit a required source action or required visual effect. Global rules apply by default; a source-supported scene-specific exception may narrow a global rule, but must be explicit and must not silently change identity, wardrobe, location, or story facts.
 - Check camera and motion instructions for mutually incompatible simultaneous demands (for example, locked-off camera and continuous tracking in the same moment), unclear screen direction, abrupt position changes, missing anticipation/contact/follow-through, foot sliding, momentum resets, and transitions that skip required beats. Distinguish intentional cuts from continuity errors.
 - Check realism without over-constraining the story: natural anatomy, facial expressions, gaze, hand-object contact, weight transfer, gravity, collisions, shadows/reflections, material response, and temporal stability. Avoid treating stylistic slow motion or supernatural source events as errors when explicitly required by the source.
-- Check exact dialogue and speaker attribution against source text. Do not paraphrase quoted dialogue. Preserve the source language; do not invent lip-sync guarantees or unsupported audio controls.
+- Check dialogue meaning, speaker attribution, intent, and emotional tone against the source. Explicit spoken-language requirements override the source text's writing language; verify faithful translation into the required language (for example, Mandarin Chinese) and reject untranslated English spoken lines when Chinese is required. Do not invent lip-sync guarantees or unsupported audio controls.
 - Check every scene/beat has both applicable positive and negative constraints, while avoiding generic repetitive filler. Scene constraints must be concrete and traceable to the source or clearly labeled production recommendations.
 - For every finding, provide the affected source beat or exact short source evidence, describe the consequence in the candidate, and give a minimal source-faithful repair. If evidence is insufficient, mark partial and state what cannot be verified instead of guessing.
 - Never award pass solely because headings or keywords exist. Assess whether instructions are specific, mutually compatible, complete for the source, and operational for video generation. Missing or contradictory rules must be reported under the relevant category.
@@ -1121,7 +1122,7 @@ app.post("/api/freevideo/history", async (req, res) => {
 app.use("/api", (req, res) => {
   res.status(404).json({
     error: `API route not found: ${req.method} ${req.originalUrl}. The frontend and local API server may be from different project versions. Stop old Node/Vite terminals and restart with npm run dev.`,
-    appVersion: "2.29.3"
+    appVersion: "2.29.4"
   });
 });
 

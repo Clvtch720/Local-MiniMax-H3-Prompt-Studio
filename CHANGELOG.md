@@ -1,4 +1,13 @@
+## v2.29.4 — Explicit runtime and Chinese audio language compliance
+
+- Explicit spoken-language requirements now override the language used to write the scenario.
+- English dialogue is translated faithfully into Mandarin Chinese when Chinese dialogue/audio is required; English speech and voice-over are prohibited in that mode.
+- Explicit total runtime (including 600 seconds / 10 minutes) is honored even when scene-level durations are absent. Runtime is paced across supplied beats without inventing plot events.
+- One-shot verification now checks semantic fidelity of required translations instead of incorrectly demanding verbatim English dialogue.
+- Health endpoint reports appVersion 2.29.4.
+
 ## v2.29.3 — Scenario source fidelity fix
+
 - Fixes one-shot source selection so an edited Main Scenario takes precedence over a stale imported screenplay draft.
 - Retains the Script-to-scenes draft as the source when the Main Scenario is still the untouched starter example.
 - Shows which source field was sent to Ollama and how many source characters were included.
